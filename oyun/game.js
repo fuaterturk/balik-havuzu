@@ -4,6 +4,7 @@ import * as G from './shaders.js';
 import { friends, label, setLang } from './friends.js';
 import { lookOf } from './oyunlar.js';
 import { basket } from './sepet.js';
+import { GOL, lake } from './goller.js';
 
 const $ = q => document.querySelector(q), canvas = $('#pond');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
@@ -13,7 +14,7 @@ let seed = 4242; const rnd = (a = 1, b) => { seed = seed * 16807 % 2147483647; c
 /* ================= the fish ================= */
 // colours: back, side, fin; kind 0 uses noise patches with thresholds. shape: girth, tail, fins. at: home corner x, y, radius
 const W = [.86, .82, .72], O = [.86, .17, .022], K = [.016, .017, .02];
-const species = [
+const species = lake ? lake.species : [
   { name: 'Kırmızı balık', eats: [2, 1, 9, 11], stars: 1, col: [[.74, .022, .008], [.86, .075, .014], [.88, .07, .02]], cov: [.4, 2], kind: 6, shape: [1.55, 3.1, 1.5], L: 1.3, at: [-6, 9.5, 3.2], n: 3, z: .35 },
   { name: 'Levrek', eats: [0, 4, 6, 7], stars: 1, col: [[.20, .27, .05], [.62, .56, .14], [.95, .20, .03]], cov: [.4, 2], kind: 1, shape: [1.2, 1.2, 1.05], L: 1.4, at: [-6, -3, 3], n: 3, z: .45 },
   { name: 'Alabalık', eats: [3, 0, 6, 11], stars: 2, col: [[.20, .28, .22], [.66, .66, .56], [.50, .36, .24]], cov: [.4, 2], kind: 2, shape: [.92, 1.25, .9], L: 1.65, at: [7, 1.4, 2.8], n: 3, z: .4 },
@@ -29,7 +30,7 @@ try { gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: match
 catch { $('#bar').outerHTML = '<p style="color:#fff;margin:0 24px">Bu telefonda havuz açılamadı. Başka bir tarayıcı deneyin.</p>'; throw new Error('WebGL yok'); }
 gl.autoClear = false; gl.outputColorSpace = T.LinearSRGBColorSpace;
 const WX = 24, WY = 32, world = new T.Vector2(WX, WY), zero = new T.Vector2();
-const view = new T.Vector2(8, 14), cam = new T.Vector2(-3.4, 7.5), simV = new T.Vector2(9, 15), simC = new T.Vector2(), px = new T.Vector2();
+const view = new T.Vector2(8, 14), cam = new T.Vector2(...(lake ? lake.cam : [-3.4, 7.5])), simV = new T.Vector2(9, 15), simC = new T.Vector2(), px = new T.Vector2();
 const U = { uView: V(view), uCam: V(cam), uTime: V(0), uSim: V(null), uPx: V(px), uCell: V(.04), uSimC: V(simC), uSimV: V(simV), uSeason: V(new T.Vector3()), uNoise: V((() => { let k = 7; const t = new T.DataTexture(new Uint16Array(65536).map(() => { k = (Math.imul(k, 1664525) + 1013904223) >>> 0; return T.DataUtils.toHalfFloat(k / 4294967296); }), 256, 256, T.RedFormat, T.HalfFloatType); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; return t; })()) };
 const uSky = { uTint: V(new T.Vector3(1, 1, 1)), uLamp: V(Array.from({ length: 6 }, () => new T.Vector3())), uGlow: V(0) }, uMurk = V(0), uIce = V(0), uFrost = V(null), uHole = V(Array.from({ length: 4 }, () => new T.Vector4(99, 99, 0, 0)));
 const eye = new T.Camera(), quad = new T.PlaneGeometry(2, 2);
@@ -49,7 +50,7 @@ const fly = (() => { const n = 18, g = new T.BufferGeometry(); g.setAttribute('p
 
 /* ================= outline (mirrors shaders.js) ================= */
 const lands = [[-3.5, 13.8, 3.1], [.6, -2.6, 1.7], [8.6, 7.4, 2.6], [5.6, 8.3, 1.5], [-10.4, 3.2, 2.4], [-1.5, -15, 2.6]];
-function pond(x, y) { const qx = Math.abs(x) - 6.8, qy = Math.abs(y) - 10.8;
+function pond(x, y) { if (lake) return lake.pond(x, y); const qx = Math.abs(x) - 6.8, qy = Math.abs(y) - 10.8;
   let d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - 4 + .35 * Math.sin(x * .55 + 1) + .3 * Math.sin(y * .47 + x * .3) + .12 * Math.sin(x * 1.7 + y * 1.1);
   for (const [a, b, r] of lands) d = Math.max(d, r - Math.hypot(x - a, y - b)); return d; }
 const slope = (x, y) => { const e = .1, s = pond(x, y); return [(pond(x + e, y) - s) / e, (pond(x, y + e) - s) / e, s]; };
@@ -77,18 +78,18 @@ const near = (x, y, a, b, r) => Math.hypot(x - a, y - b) < r, far = (l, x, y, d)
 let rocks, bedScene, shadeScene, topScene, dots;
 function garden() {
   const stone = [];
-  for (const [lo, hi, a, b, gap, n] of [[.55, 1.3, .5, .9, .92, 170], [.12, .5, .34, .62, .8, 190], [-.16, .1, .12, .26, 1.25, 170]]) {
-    const mine = scatter(n, 14000, (x, y, s, l) => { if (s < lo || s > hi || (Math.abs(y - 1.2) < .9 && x > 9.8)) return; const r = rnd(a, b); if (!l.every(q => Math.hypot(q[0] - x, q[1] - y) > (q[2] + r) * gap)) return; const [gx, gy] = slope(x, y); return [x, y, r, Math.atan2(gy, gx) + 1.57 + rnd(-.5, .5), rnd(.58, .92), rnd()]; });
+  for (const [lo, hi, a, b, gap, n] of GOL ? [[1.2, 2.6, .16, .34, 5, 6], [.2, .8, .08, .2, 6, 10]] : [[.55, 1.3, .5, .9, .92, 170], [.12, .5, .34, .62, .8, 190], [-.16, .1, .12, .26, 1.25, 170]]) {
+    const mine = scatter(n, 14000, (x, y, s, l) => { if (s < lo || s > hi || GOL && Math.abs(x) > 11 || !GOL && (Math.abs(y - 1.2) < .9 && x > 9.8)) return; const r = rnd(a, b); if (!l.every(q => Math.hypot(q[0] - x, q[1] - y) > (q[2] + r) * gap)) return; const [gx, gy] = slope(x, y); return [x, y, r, Math.atan2(gy, gx) + 1.57 + rnd(-.5, .5), rnd(.58, .92), rnd()]; });
     stone.push(...mine); }
   const over = { transparent: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor, side: T.DoubleSide };
   rocks = sceneOf(new T.Mesh(quad, land.m), new T.Mesh(inst(new T.PlaneGeometry(1, 1), { aR: [stone.flatMap(r => r.slice(0, 4)), 4], aS: [stone.flatMap(r => r.slice(4)), 2] }, stone.length), mat(G.rockV, G.rockF, whole, over)));
 
   const G1 = [.10, .17, .03], G2 = [.16, .21, .05], G3 = [.055, .125, .035], G4 = [.13, .18, .06], bank = [], weed = [], bloom = [];
-  scatter(34, 5000, (x, y, s, l) => { if (s < .75 || s > 2.4 || !far(l, x, y, 1.9)) return; rnd() < .5 ? bank.push(...tuft(x, y, 14, 1.05, .25, rnd() < .5 ? G3 : G4, 1)) : bank.push(...tuft(x, y, 34, rnd(1.4, 2), .05, rnd() < .5 ? G1 : G2)); return [x, y]; });
-  scatter(24, 5000, (x, y, s, l) => { if (s > -.25 || s < -2.1 || !(near(x, y, -7.8, -3.5, 3) || near(x, y, -7.6, -8.5, 3.2)) || !far(l, x, y, .75)) return; bank.push(...tuft(x, y, 11, rnd(.7, 1.15), .05, [.13, .23, .04])); return [x, y]; });
-  scatter(34, 5000, (x, y, s, l) => { if (s > -.5 || s < -1.6 || !far(l, x, y, 1.6)) return; weed.push(...tuft(x, y, 14, rnd(.6, 1.15), .042, [.09, .17, .03])); return [x, y]; });
-  const pads = scatter(64, 26000, (x, y, s, l) => { const lily = near(x, y, -6.5, 10.5, 4.2), some = near(x, y, 6.4, 11.6, 3) || near(x, y, 7.6, -5.2, 2) || near(x, y, -3.6, -12, 2.1) || near(x, y, 2.3, 4.6, 1.5); const r = rnd(.26, rnd() < .25 ? .72 : .5);
-    if (!lily && !some || s > -r - .1 || (lily && rnd() < .35) || !l.every(q => Math.hypot(q[0] - x, q[1] - y) > (q[2] + r) * .95)) return; return [x, y, r, rnd(6.28), rnd()]; });
+  scatter(GOL === 1 || GOL === 3 ? 0 : GOL === 5 ? 26 : 34, 5000, (x, y, s, l) => { if (s < (GOL === 5 ? 1.5 : .75) || s > (GOL === 5 ? 4 : 2.4) || !far(l, x, y, GOL === 5 ? 1.5 : 1.9)) return; GOL === 5 ? bank.push(...tuft(x, y, 11, rnd(1.2, 1.9), rnd(.34, .5), [[.10, .30, .05], [.05, .20, .06], [.16, .29, .05], [.08, .24, .05]][l.length % 4], 1)) : rnd() < .5 ? bank.push(...tuft(x, y, 14, 1.05, .25, rnd() < .5 ? G3 : G4, 1)) : bank.push(...tuft(x, y, 34, rnd(1.4, 2), .05, rnd() < .5 ? G1 : G2)); return [x, y]; });
+  scatter(GOL ? 0 : 24, 5000, (x, y, s, l) => { if (s > -.25 || s < -2.1 || !(near(x, y, -7.8, -3.5, 3) || near(x, y, -7.6, -8.5, 3.2)) || !far(l, x, y, .75)) return; bank.push(...tuft(x, y, 11, rnd(.7, 1.15), .05, [.13, .23, .04])); return [x, y]; });
+  scatter(GOL ? 0 : 34, 5000, (x, y, s, l) => { if (s > -.5 || s < -1.6 || !far(l, x, y, 1.6)) return; weed.push(...tuft(x, y, 14, rnd(.6, 1.15), .042, [.09, .17, .03])); return [x, y]; });
+  const pads = scatter(GOL === 1 || GOL === 3 ? 0 : GOL === 5 ? 7 : 64, 26000, (x, y, s, l) => { const lily = near(x, y, -6.5, 10.5, 4.2), some = near(x, y, 6.4, 11.6, 3) || near(x, y, 7.6, -5.2, 2) || near(x, y, -3.6, -12, 2.1) || near(x, y, 2.3, 4.6, 1.5); const r = GOL === 5 ? (l.length < 5 ? rnd(.95, 1.25) : rnd(.3, .55)) : rnd(.26, rnd() < .25 ? .72 : .5);
+    if (GOL !== 5 && !lily && !some || GOL === 5 && !near(x, y, -3.6, -2.2, 2.4) && !near(x, y, 1.6, 2.6, 1.7) || GOL === 5 && !l.every(q => Math.hypot(q[0] - x, q[1] - y) > 1.9) || s > -r - .1 || (lily && rnd() < .35) || !l.every(q => Math.hypot(q[0] - x, q[1] - y) > (q[2] + r) * .95)) return; return [x, y, r, rnd(6.28), rnd()]; });
   leaves.push(...pads.map(p => p.slice(0, 3)));
   const fl = []; for (const p of pads) if (p[2] > .42 && far(fl, p[0], p[1], 1.7)) { leaves.push([p[0] + p[2] * .7, p[1] - p[2] * .5, .30]); fl.push(p); bloom.push(...flower(p[0] + p[2] * .7, p[1] - p[2] * .5, .42, [[.98, .93, .86], [.98, .62, .72], [.98, .80, .40]][fl.length % 3])); }
   const pg = inst(new T.PlaneGeometry(1, 1), { aR: [pads.flatMap(p => p.slice(0, 4)), 4], aH: [pads.map(p => p[4]), 1] }, pads.length);
@@ -103,15 +104,19 @@ const fishGeo = (() => { const p = [], id = []; const grid = (part, nu, nv, side
   grid(2, 6, 8, 1); grid(2, 6, 8, -1); grid(3, 5, 6, 1); grid(3, 5, 6, -1); grid(1, 12, 12); grid(0, 48, 12); grid(4, 14, 2); grid(5, 12, 1, 1); grid(5, 12, 1, -1);
   const g = new T.BufferGeometry(); g.setAttribute('aP', new T.BufferAttribute(new Float32Array(p), 4)); g.setIndex(id); return g; })();
 const SEG = 13, skin = (s, i, L, sp) => { const C = c => new T.Vector3(...c); return { uSp: V(sp), uL: V(L), uFold: V(.15), uFlap: V(0), uSeed: V(3.37 + i * 1.73), uDeep: V(0), uA: V(C(s.col[0])), uB: V(C(s.col[1])), uC: V(C(s.col[2])), uCov: V(new T.Vector2(...s.cov)), uKind: V(s.kind), uG: V(new T.Vector4(...s.shape, 0)) }; };
+// Sea animals: one flat sheet along the spine with a picture on it.
+const flatGeo = (() => { const p = [], id = [], n = 30, m = 10; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) p.push(0, i / n, j / m * 2 - 1, 0); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j; id.push(a, a + 1, a + m + 1, a + 1, a + m + 2, a + m + 1); } const g = new T.BufferGeometry(); g.setAttribute('aP', new T.BufferAttribute(new Float32Array(p), 4)); g.setIndex(id); return g; })();
+const pics = {}, picOf = n => pics[n] ||= new Promise(ok => { const t = new T.TextureLoader().load(`img/b-${n}.webp`, () => ok(t), undefined, () => ok(t)); t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; pics['t' + n] = t; });
+const coat = (s, L, sp) => { picOf(s.tex); const t = pics['t' + s.tex], asp = V(.6); pics[s.tex].then(() => { asp.value = t.image ? t.image.height / t.image.width : .6; }); return { uSp: V(sp), uL: V(L), uFold: V(.15), uFlap: V(0), uDeep: V(0), uPic: V(t), uAsp: asp, uWay: V(s.way || 0) }; };
 let crowd = 0; const ghost = V(0); const rod = { state: 'off', bait: -1, fish: null, miss: 0, px: innerWidth * .72, py: innerHeight * .6, quiet: 0 };
 const lure = { air: 0, on: false, peek: 0, x: 0, y: 0, vx: 0, vy: 0, dip: 0 };
 class Fish {
-  constructor(sp, i) { const s = species[sp]; this.sp = sp; this.at = s.at; this.L = s.L * live(.9, 1.08); let n = 0;
+  constructor(sp, i, plain) { const s = plain ? { ...species[sp], ...plain } : species[sp]; this.sp = sp; this.wave = s.wave || 1; this.pet = s.pet; if (s.pet) this.baby = true; this.at = s.at; this.L = s.L * live(.9, 1.08); let n = 0;
     do { const a = live(0, 6.28), r = live(0, s.at[2]); this.x = s.at[0] + Math.cos(a) * r; this.y = s.at[1] + Math.sin(a) * r; } while (pond(this.x, this.y) > -.9 && n++ < 200);
     this.h = this.wh = live(0, 6.28); this.v = .4; this.ph = live(0, 9); this.home = clamp(s.z + live(-.1, .1), .2, .8); this.z = this.home; this.burst = live(.8, 1.12); this.gap = live(.12, .5); this.mind = 0; this.called = false; this.sniff = 1; this.seedy = live(0, 6.28); this.wt = this.scare = this.rest = 0; this.keen = live(5, 10); this.notice = 0; this.far = 0; this.seen = 0; this.wedged = this.out = this.free = 0;
     this.p = Array.from({ length: SEG + 1 }, (_, j) => [this.x - Math.cos(this.h) * j * this.L / SEG, this.y - Math.sin(this.h) * j * this.L / SEG]); this.q = this.p.map(a => new T.Vector2(...a));
-    this.u = skin(s, i, this.L, this.q); const o = { transparent: true, side: T.DoubleSide }; this.off = new T.Vector2();
-    this.mesh = new T.Mesh(fishGeo, mat(G.fishV, G.fishF, { ...this.u, uShift: V(zero), uShadow: V(0), uGhost: ghost }, o)); this.shade = new T.Mesh(fishGeo, mat(G.fishV, G.fishF, { ...this.u, uShift: V(this.off), uShadow: V(1), uGhost: ghost }, o)); }
+    const geo = s.tex ? flatGeo : fishGeo, fv = s.tex ? G.texV : G.fishV, ff = s.tex ? G.texF : G.fishF; this.u = s.tex ? coat(s, this.L, this.q) : skin(s, i, this.L, this.q); const o = { transparent: true, side: T.DoubleSide }; this.off = new T.Vector2();
+    this.mesh = new T.Mesh(geo, mat(fv, ff, { ...this.u, uShift: V(zero), uShadow: V(0), uGhost: ghost }, o)); this.shade = new T.Mesh(geo, mat(fv, ff, { ...this.u, uShift: V(this.off), uShadow: V(1), uGhost: ghost }, o)); }
   step(dt, t) {
     if (this.gone || this.air || alone && !this.led) { this.mesh.visible = this.shade.visible = this.vis = false; return; }
     let hunt = false, d = 9;
@@ -156,7 +161,7 @@ class Fish {
       ux = ux / l0 + (a[0] - cx) / q * st; uy = uy / l0 + (a[1] - cy) / q * st; const n = Math.hypot(ux, uy) || 1; b[0] = a[0] + ux / n * seg; b[1] = a[1] + uy / n * seg; }
     this.ph += dt * (2.2 + this.v * 4.2);
     const on = this.vis = Math.abs(p[5][0] - cam.x) < view.x / 2 + 2 && Math.abs(p[5][1] - cam.y) < view.y / 2 + 2; this.mesh.visible = this.shade.visible = on; if (!on) return;
-    const amp = this.L * (.028 + Math.min(this.v, 4) * .0125);
+    const amp = this.wave * this.L * (.028 + Math.min(this.v, 4) * .0125);
     for (let j = 0; j <= SEG; j++) { const a = p[Math.max(j - 1, 0)], b = p[Math.min(j + 1, SEG)], n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = j / SEG, w = amp * (.18 + 1.9 * u * u) * Math.sin(this.ph - u * 5.4); this.q[j].set(p[j][0] - (b[1] - a[1]) / n * w, p[j][1] + (b[0] - a[0]) / n * w); }
     this.u.uFold.value += (clamp(this.v / 2.2, 0, 1) - this.u.uFold.value) * Math.min(1, dt * 5); this.u.uFlap.value = Math.sin(this.ph * .6); this.u.uDeep.value = this.z; this.off.set(.10 + (1 - this.z) * .26, -.13 - (1 - this.z) * .32);
     const nr = 1 - this.z * .85, q = dt * 60;
@@ -170,13 +175,14 @@ class Fish {
   decide(t) { const like = this.own || species[this.sp].eats.includes(rod.bait), p = (like ? .58 : .08) + (like ? .25 : .07) * rod.miss; if (Math.random() < p) bite(this); else { rod.miss = Math.min(rod.miss + 1, 3); this.nudge(); if (!like) wish(this); this.leave(t); } }
   nudge() { if (!lure.on) return; const a = Math.atan2(lure.y - this.y, lure.x - this.x); lure.vx += Math.cos(a) * .5; lure.vy += Math.sin(a) * .5; lure.dip = 1; ripple(lure.x, lure.y, .13, -.06); if (!t0 || T0 - t0 > .5) { t0 = T0; plop(live(420, 620), .09); } }
 }
-const baby = new Fish(0, 9); Object.assign(baby, { baby: true, at: [-3.2, 8, 1.9], home: .12, z: .12 }); { const [x, y] = [-3, 8.2]; baby.place(x, y, 1); }
+const baby = new Fish(0, 9); Object.assign(baby, { baby: true, at: lake ? [lake.cam[0], lake.cam[1] - 1.5, 2.2] : [-3.2, 8, 1.9], home: .12, z: .12 }); { const [x, y] = lake ? wetSpot(lake.cam[0], lake.cam[1] - 1.5) : [-3, 8.2]; baby.place(x, y, 1); }
 // The fish that the child paints herself. It is never caught; it simply lives here once it has been painted.
-const mine = new Fish(3, 7); Object.assign(mine, { own: true, baby: true, gone: true, at: [-1, 3.5, 3.2], home: .25, z: .25 });
+const PLAIN = { tex: null, pet: false, wave: 1, way: 0, col: [W, O, K], cov: [.5, .6], kind: 0, shape: [1, 1, 1], L: 1.9, at: lake ? [0, -2, 3.2] : [-2.5, 6, 4], z: .5 };
+const mine = new Fish(lake ? 0 : 3, 7, lake && PLAIN); Object.assign(mine, { own: true, baby: true, gone: true, at: lake ? [0, -2, 3.2] : [-1, 3.5, 3.2], home: .25, z: .25 });
 function dress(k) { const u = mine.u; mine.L = u.uL.value = k.L; [u.uA, u.uB, u.uC].forEach((x, i) => x.value.set(...k.col[i])); u.uCov.value.set(...k.cov); u.uKind.value = k.kind; u.uG.value.set(...k.shape, 0); }
 const seenLooks = new Map(), own = { portrait: k => { const id = JSON.stringify(k); if (!seenLooks.has(id)) seenLooks.set(id, portrait(k, 1.7)); return seenLooks.get(id); }, remove() { mine.gone = true; mine.vis = false; }, release(k) { dress(k); const [x, y] = wetSpot(cam.x, cam.y); mine.gone = false; mine.place(x, y, live(0, 6.28)); splash(x, y, 3); splash(x + .4, y, 2); plop(300, .3); } };
 // The fish that is led through the maze; the others stay out of sight meanwhile.
-const led = new Fish(0, 8); Object.assign(led, { led: true, baby: true, gone: true, z: .15 }); led.L = led.u.uL.value = 1.15; let alone = false;
+const led = new Fish(0, 8, lake && PLAIN); Object.assign(led, { led: true, baby: true, gone: true, z: .15 }); led.L = led.u.uL.value = 1.15; let alone = false;
 let t0 = 0; const fish = [baby, mine, led, ...species.flatMap((s, sp) => Array.from({ length: s.n }, (_, i) => new Fish(sp, i)))].sort((a, b) => b.home - a.home);
 const scare = (x, y, r) => { for (const f of fish) if (Math.hypot(f.x - x, f.y - y) < r) { f.scare = T0 + live(.5, .9); f.wh = Math.atan2(f.y - y, f.x - x); f.wt = T0 + 1.2; } };
 
@@ -188,7 +194,7 @@ function syncDots() { const a = dotGeo.attributes.position, b = dotGeo.attribute
 
 /* ================= sound ================= */
 let ac, out, fallGain, mute = false;
-function wake() { if (ac) { if (ac.state !== 'running') ac.resume(); return; } try { ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.connect(ac.destination); const b = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { l += (Math.random() * 2 - 1 - l) * .12; d[i] = l; }
+function wake() { if (ac) { if (ac.state !== 'running') ac.resume(); return; } try { ac = globalThis.SES || new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.connect(ac.destination); const b = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { l += (Math.random() * 2 - 1 - l) * .12; d[i] = l; }
     for (let i = 0; i < 4000; i++) d[i] = d[i] * i / 4000 + d[d.length - 4000 + i] * (1 - i / 4000);
     const s = ac.createBufferSource(), f = ac.createBiquadFilter(); s.buffer = b; s.loop = true; s.loopEnd = 3 - 4000 / ac.sampleRate; f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = .5; fallGain = ac.createGain(); fallGain.gain.value = .03; s.connect(f).connect(fallGain).connect(out); s.start(); } catch { ac = null; } }
 function tone(f0, f1, len, vol, type = 'sine', at = 0) { if (!ac || mute) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len + .02); }
@@ -197,7 +203,7 @@ const plop = (f = 500, v = .22) => tone(f * .55, f * 1.5, .13, v), chime = () =>
 // What a friend has no recording of, the narrator says for it.
 // The English set is filed under the Turkish sentences; wishes and questions are said in English first and then in Turkish.
 let turn = 0, sounding = []; const sets = {}, decoded = new Map();
-const load = l => sets[l] ||= Promise.all((l === 'en' ? ['./ses-en.js', './ses-dost-en.js', './ses-ek-en.js'] : ['./ses.js', './ses-dost.js', './ses-ek.js']).map(f => import(f))).then(m => Object.assign({}, ...m.map(x => x.clips))).catch(() => { delete sets[l]; return {}; });
+const load = l => sets[l] ||= Promise.all([...(l === 'en' ? ['./ses-en.js', './ses-dost-en.js', './ses-ek-en.js'] : ['./ses.js', './ses-dost.js', './ses-ek.js']), ...(lake ? [`./ses-gol${GOL}${l === 'en' ? '-en' : ''}.js`] : [])].map(f => import(f))).then(m => Object.assign({}, ...m.map(x => x.clips))).catch(() => { delete sets[l]; return {}; });
 const hush = () => { turn++; for (const s of sounding) { try { s.stop(); } catch {} } sounding = []; };
 const clip = (l, t, clips) => { const k = l + t; if (!decoded.has(k)) decoded.set(k, ac.decodeAudioData(Uint8Array.from(atob(clips[t]), c => c.charCodeAt(0)).buffer)); return decoded.get(k); };
 async function say(text, who, both) {
@@ -214,8 +220,7 @@ const portrait = (s, len) => { const w = 420, h = 196, t = new T.WebGLRenderTarg
   draw(sceneOf(new T.Mesh(fishGeo, mat(G.fishV, frag, { ...skin(s, 0, len, sp), uShift: V(zero), uShadow: V(0), uView: V(new T.Vector2(2.6, 2.6 * h / w)), uCam: V(zero) }, { transparent: true, side: T.DoubleSide }))), t, true);
   const a = new Uint8Array(w * h * 4); gl.readRenderTargetPixels(t, 0, 0, w, h, a); t.dispose(); const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), d = x.createImageData(w, h);
   for (let y = 0; y < h; y++) for (let k = 0; k < w; k++) { const f = ((h - 1 - y) * w + k) * 4, g = (y * w + k) * 4, al = a[f + 3] || 1; for (let z = 0; z < 3; z++) d.data[g + z] = Math.min(255, a[f + z] * 255 / al); d.data[g + 3] = a[f + 3]; } x.putImageData(d, 0, 0); let l = w, r = 0, u = h, b = 0; for (let y = 0; y < h; y++) for (let k = 0; k < w; k++) if (d.data[(y * w + k) * 4 + 3] > 20) { l = Math.min(l, k); r = Math.max(r, k); u = Math.min(u, y); b = Math.max(b, y); }
-  const e = document.createElement('canvas'); e.width = r - l + 1; e.height = b - u + 1; e.getContext('2d').drawImage(c, -l, -u); return e.toDataURL(); }, face = species.map((s, i) => portrait(s, [1.45, 1.6, 1.7, 1.75, 2, 1.85, 1.7, 1.55][i]));
-$('#hero').src = face[0];
+  const e = document.createElement('canvas'); e.width = r - l + 1; e.height = b - u + 1; e.getContext('2d').drawImage(c, -l, -u); return e.toDataURL(); }, face = species.map((s, i) => s.tex ? `img/b-${s.tex}.webp` : portrait(s, lake ? 1.7 : [1.45, 1.6, 1.7, 1.75, 2, 1.85, 1.7, 1.55][i]));
 function confetti(n) { for (let i = 0; i < n; i++) { const c = document.createElement('i'); c.className = 'conf'; c.style.cssText = `left:${live(0, 100)}vw;width:${live(9, 16)}px;height:${live(12, 22)}px;background:${['#ff5b7f', '#ffd23d', '#4cc3ff', '#7ddc56', '#ff9838', '#fff'][i % 6]};animation-duration:${live(2.2, 4.5)}s;animation-delay:${live(0, 1.3)}s`; c.onanimationend = () => c.remove(); document.body.append(c); } }
 
 /* ================= camera and fingers ================= */
@@ -259,7 +264,7 @@ canvas.addEventListener('wheel', e => { e.preventDefault(); if (playing) zoomAt(
 const lift = e => { touches.delete(e.pointerId); if (pinch) { const p = pinch, [x, y] = toWorld(...p.tap); pinch = null; if (!p.far && e.type === 'pointerup' && onIce(x, y) && ['off', 'pick', 'wait'].includes(rod.state)) knock(x, y); return; } if (!finger || e.pointerId !== finger.id) return; const f = finger; finger = null; if (rod.state === 'hook' || rod.state === 'cast' || rod.state === 'show' || e.type === 'pointercancel') return;
   const [x, y] = toWorld(f.x, f.y), ice = onIce(x, y); if (f.drag || performance.now() - f.t > (frozen() ? 700 : 450)) return; let hit = null, hd = .6; if (ice && pond(x, y) < 0) { knock(x, y); return; } if (ext.basket.on || ext.tapLitter(x, y)) return; for (const k of fish) for (const q of k.p) { const d = Math.hypot(q[0] - x, q[1] - y); if (d < hd) { hd = d; hit = k; } }
   if (!hit && frozen()) for (const d of [.35, .7]) for (let i = 0; i < 8; i++) { const X = x + d * Math.cos(i * .785), Y = y + d * Math.sin(i * .785); if (onIce(X, Y) && pond(X, Y) < -.2) return knock(X, Y); }   // a tap at the rim breaks the rim
-  if (hit?.own) ext.greet(hit); else if (hit?.baby) ext.feed(); else if (hit) { plop(700); splash(x, y, 1); scare(x, y, 1.2); } else if (pond(x, y) < 0) { plop(live(380, 560)); splash(x, y, 1.1); if (!lure.on) { lure.x = x; lure.y = y; lure.peek = T0 + 3; } } };
+  if (hit?.own) ext.greet(hit); else if (hit?.pet) { say(`${species[hit.sp].name}!`); splash(x, y, 1); plop(620, .2); } else if (hit?.baby) ext.feed(); else if (hit) { plop(700); splash(x, y, 1); scare(x, y, 1.2); } else if (pond(x, y) < 0) { plop(live(380, 560)); splash(x, y, 1.1); if (!lure.on) { lure.x = x; lure.y = y; lure.peek = T0 + 3; } } };
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 for (const n of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventListener(n, e => e.preventDefault());
 document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
@@ -349,7 +354,7 @@ function letGo(t) { const { f, w } = held, W = innerWidth, H = innerHeight, S = 
     if (k >= 1) { held.in = true; palmFish.style.opacity = 0; const [x, y] = w, a = -Math.atan2(at(1)[1] - at(.96)[1], at(1)[0] - at(.96)[0]); rod.fish = null; f.place(x, y, a); f.v = 3.4; f.mind = 0; f.scare = T0 + 1; f.wh = a; f.wt = T0 + 1.5; f.rest = T0 + (ext.wants(f) ? 7 : 25); f.z = .05; for (let i = 0; i < 3; i++) splash(x + live(-.35, .35), y + live(-.35, .35), 3.4); ripple(x, y, .5, -.09); plop(230, .5); plop(420, .25); rod.bait = -1; if (onIce(x, y)) smash(x, y, 1.1); setRod('pick'); ext.freed(); } }
   if (k > 1.4) { held = null; palms.classList.remove('on'); } }
 /* Trout, koi, carp and goldfish leap out of the water now and then: one at a time, where nothing floats and no ice lies. */
-const LEAPERS = [2, 3, 6, 7]; let leap = null, leapAt = 9; const leapEl = $('#leap'), leapImg = leapEl.children;
+const LEAPERS = lake ? lake.leapers : [2, 3, 6, 7]; let leap = null, leapAt = 9; const leapEl = $('#leap'), leapImg = leapEl.children;
 function leapStart(f) { const n = 1.5 + f.L * .55, x = f.x + Math.cos(f.h) * n, y = f.y + Math.sin(f.h) * n, l = floating(x, y); if (pond(x, y) > -.9 || onIce(x, y) || onIce(f.x, f.y) || blocked(l, x, y) || blocked(floating(f.x, f.y), f.x, f.y) || lure.on && Math.hypot(lure.x - x, lure.y - y) < 1.4) return false;
   leap = { f, x: f.x, y: f.y, tx: x, ty: y, k: 0, len: .72 + f.L * .13, s: Math.random() < .5 ? -1 : 1 }; f.air = true; for (const e of leapImg) e.src = face[f.sp]; leapEl.style.display = 'block'; for (let i = 0; i < 3; i++) splash(f.x + live(-.2, .2), f.y + live(-.2, .2), 2.4); ripple(f.x, f.y, .4, -.08); tone(320, 760, .16, .08, 'triangle'); return true; }
 function leapEnd(dry) { const { f, tx, ty } = leap; f.air = false; leapEl.style.display = 'none'; leap = null; if (dry) return; f.place(tx, ty, f.h); f.v = 2.6; f.z = .08; for (let i = 0; i < 5; i++) splash(tx + live(-.35, .35), ty + live(-.35, .35), 3.2); ripple(tx, ty, .55, -.12); plop(250, .4); plop(430, .18); }
@@ -403,9 +408,9 @@ const sleepNow = () => { doze(true); setTimeout(() => { if (dozing) window.Telef
 $('#doze').onclick = () => { doze(false); plop(520, .15); };
 function frame(now) { if (now - touched > 18e4) return doze(true); beatId = requestAnimationFrame(frame); const beat = finger || reelHeld || lure.air > 0 || now - touched < 1200 ? 1000 / 60 : 1000 / 30; if (now - prev < beat - 4) return; const raw = (now - prev) / 1000; prev = now; const dt = clamp(raw, .001, 1 / 20); T0 += dt; U.uTime.value = calm ? 40 : T0 + 40;
   steer(dt); rodStep(dt, T0); if (held) letGo(T0); iceStep(dt); ext.tick(dt, T0); leapStep(dt); for (const f of fish) f.step(dt, T0); if (rod.state === 'show' && rod.fish) rod.fish.mesh.visible = rod.fish.shade.visible = false;
-  if (Math.hypot(cam.x - 10, cam.y - 1.2) < 11) for (let i = Math.round(dt * 120); i > 0; i--) ripple(live(9.3, 10.3), live(.5, 1.9), .12, live(-.03, .03));
+  if (!GOL && Math.hypot(cam.x - 10, cam.y - 1.2) < 11) for (let i = Math.round(dt * 120); i > 0; i--) ripple(live(9.3, 10.3), live(.5, 1.9), .12, live(-.03, .03));
   for (const s of spray) { s.x += s.vx * dt; s.y += s.vy * dt; s.vh -= 9 * dt; s.h += s.vh * dt; if (s.h < 0 && Math.random() < .5) ripple(s.x, s.y, .07, -.012); } spray = spray.filter(s => s.h >= 0);
-  if (fallGain && !(count % 12)) fallGain.gain.value = .02 + .12 * ext.mood.rain + .22 * Math.exp(-Math.hypot(cam.x - 10, cam.y - 1.2) / 3.5);
+  if (fallGain && !(count % 12)) fallGain.gain.value = .02 + .12 * ext.mood.rain + (GOL ? .10 * (.5 + .5 * Math.sin(T0 * .55)) * Math.exp(-Math.max(0, -pond(cam.x, cam.y)) / 5) : .22 * Math.exp(-Math.hypot(cam.x - 10, cam.y - 1.2) / 3.5));
   for (const a of flakes) a.currentTime += dt * 1000;
   if (covered()) { overlay(T0, dt); return; } fadeFish(dt);
   acc = Math.min(acc + dt * 120, 6); let first = true;
@@ -415,7 +420,7 @@ function frame(now) { if (now - touched > 18e4) return doze(true); beatId = requ
   draw(bedScene, R.bed); draw(water.s, null); draw(topScene, null); const m = ext.mood; uMurk.value = m.murk; if (m.night + m.eve + m.rain > .01) { uSky.uTint.value.set(1, 1, 1).multiply(tint.set(1 - .10 * m.rain, 1 - .07 * m.rain, 1 - .03 * m.rain)).multiply(tint.set(1, 1 - .09 * m.eve, 1 - .24 * m.eve)).multiply(tint.set(1 - .66 * m.night, 1 - .56 * m.night, 1 - .24 * m.night)); uSky.uGlow.value = m.night; ext.lamps.forEach((l, i) => uSky.uLamp.value[i].set(...l)); draw(sky, null); if (m.night > .02) draw(fly, null); } overlay(T0, dt);
   if (++count > 60 && raw < .25) { slow = slow * .96 + raw * 1000 / beat * .04; if (slow > 1.65 && scale > .55 && count > 170) { scale *= .82; count = 61; slow = 1; size(); } }
 }
-if (saved.own) { dress(lookOf(saved.own)); mine.gone = false; mine.place(-1, 3.5, 1); }
+if (saved.own) { dress(lookOf(saved.own)); mine.gone = false; mine.place(...(lake ? [0, -2] : [-1, 3.5]), 1); }
 // The canvas that lies on the water in the painting and sinking games.
 let paintTex = null; const suda = { leaves, set(cv) { paintTex?.dispose(); paintTex = new T.CanvasTexture(cv); paintTex.colorSpace = T.NoColorSpace; paintTex.generateMipmaps = false; paintTex.minFilter = T.LinearFilter; uni(water).uPaint.value = paintTex; }, fresh() { if (paintTex) paintTex.needsUpdate = true; }, box: (x, y, w, h) => uni(water).uPBox.value.set(x, y, w, h), look: (melt, deep) => uni(water).uPLook.value.set(melt, deep), off() { alone = false; led.gone = true; uni(water).uPBox.value.set(0, 0, 0, 0); paintTex?.dispose(); paintTex = null; uni(water).uPaint.value = null; },
   lead(x, y, h) { alone = true; led.gone = false; led.v = .2; led.place(x, y, h); return led; },
@@ -429,5 +434,7 @@ langBtn.onclick = () => { wake(); saved.lang = saved.lang === 'en' ? 'tr' : 'en'
 // Snow and ice, blossom, or red leaves on the bank.
 function season(m) { const k = m < 2 || m === 11 ? 0 : m < 5 ? 2 : m < 8 ? 3 : 1; U.uSeason.value.set(+(k === 0), +(k === 1), +(k === 2)); uIce.value = +(k === 0); marks.length = 0; field.reset(); uHole.value.forEach(v => v.set(99, 99, 0, 0)); if (k) $('#hand').classList.remove('tap'); const box = $('#flakes'), n = k === 3 ? 0 : k === 0 ? 20 : 11; box.className = ['kar', 'yaprak', 'cicek', ''][k]; box.innerHTML = Array.from({ length: n }, (_, i) => `<i style="left:${live(-4, 100).toFixed(1)}%;--z:${live(.6, 1.25).toFixed(2)};--d:${live(k ? 11 : 9, 19).toFixed(1)}s;animation-delay:-${live(0, 19).toFixed(1)}s;--h:${[8, 22, 38, 48][i % 4]}"></i>`).join(''); flakes = box.getAnimations?.({ subtree: true }) || []; for (const a of flakes) { a.pause(); a.currentTime = 0; } }   // moved by the game's own beat
 season(ext.month()); garden(); size(); let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(size, 150); });
-bake().then(() => { requestAnimationFrame(t => { prev = touched = t; frame(t); }); $('#bar').style.display = 'none'; const p = $('#play'); p.style.display = 'grid'; window.Telefon?.hazir?.(); const nr = window.Telefon?.surum?.(); if (nr) { const e = document.createElement('small'); e.id = 'nr'; e.textContent = `Sürüm ${nr}`; $('#start').append(e); } p.onclick = () => { if (playing) return; wake(); chime(); playing = true; ext.begin(); $('#start').classList.add('go'); setTimeout(() => { $('#start').remove(); if (frozen()) setTimeout(() => { if (!field.any()) $('#hand').classList.add('on', 'tap'); }, 1500); else if (!moved) $('#hand').classList.add('on'); }, 800); setTimeout(() => { if (!lure.on && rod.state === 'off') rodBtn.classList.add('call'); }, 14000); }; });
-window.havuz = { zoom: () => zoom, lens, view, near: floating, leapStart, leaping: () => leap, addStars: gain, season, cam, fish, mine, lure, rod, ext, baby, bite, cast, doze, field, marks, knock, smash };
+const begin = () => { requestAnimationFrame(t => { prev = touched = t; frame(t); }); window.Telefon?.hazir?.(); wake(); chime(); playing = true; ext.begin(); $('#start').classList.add('go'); setTimeout(() => { $('#start').remove(); if (frozen()) setTimeout(() => { if (!field.any()) $('#hand').classList.add('on', 'tap'); }, 1500); else if (!moved) $('#hand').classList.add('on'); }, 800); setTimeout(() => { if (!lure.on && rod.state === 'off') rodBtn.classList.add('call'); }, 14000); };
+Promise.all([bake(), ...species.filter(s => s.tex).map(s => picOf(s.tex))]).then(begin);
+$('#ev').onclick = () => { save(); hush(); document.body.classList.add('bye'); setTimeout(() => location.reload(), 220); };
+window.havuz = { get on() { return playing; }, gol: GOL, pond, toPx, toWorld, zoom: () => zoom, lens, view, near: floating, leapStart, leaping: () => leap, addStars: gain, season, cam, fish, mine, lure, rod, ext, baby, bite, cast, doze, field, marks, knock, smash };

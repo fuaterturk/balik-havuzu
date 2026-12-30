@@ -1,6 +1,7 @@
 // Shared GLSL. World units: the pond is seen straight from above, x right, y up.
 export const common = /*glsl*/`
 precision highp float;
+#define GOL ${globalThis.GOL | 0}
 uniform vec2 uView; uniform float uTime;
 const vec3 SUN = vec3(-.46,.56,.69);
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -13,14 +14,38 @@ float softbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*soft(p); p=mat
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*noise(p); p=mat2(1.6,1.2,-1.2,1.6)*p+7.3; a*=.5; } return s; }
 const vec2 WORLD=vec2(24.,32.);
 // Signed distance to the bank (negative = water). Mirrored in game.js.
-float pond(vec2 p){ vec2 q=abs(p)-vec2(10.8,14.8)+4.; float d=length(max(q,0.))+min(max(q.x,q.y),0.)-4.;
+float pond(vec2 p){
+#if GOL==3
+  { return p.y-5.0+.7*sin(p.x*.6+1.)+.3*sin(p.x*1.5); }
+#elif GOL==1
+  { float s=p.y-4.6+.9*sin(p.x*.55+.6)+.35*sin(p.x*1.3); return s; }
+#elif GOL==5
+  { return max(p.y-5.6-.9*sin(p.x*.5+2.2)+.25*sin(p.x*1.4),2.4-length(p-vec2(2.6,-5.2))); }
+#endif
+  vec2 q=abs(p)-vec2(10.8,14.8)+4.; float d=length(max(q,0.))+min(max(q.x,q.y),0.)-4.;
   d+=.35*sin(p.x*.55+1.)+.3*sin(p.y*.47+p.x*.3)+.12*sin(p.x*1.7+p.y*1.1);
   d=max(d,3.1-length(p-vec2(-3.5,13.8))); d=max(d,1.7-length(p-vec2(.6,-2.6))); d=max(d,2.6-length(p-vec2(8.6,7.4))); d=max(d,1.5-length(p-vec2(5.6,8.3)));
   d=max(d,2.4-length(p-vec2(-10.4,3.2))); return max(d,2.6-length(p-vec2(-1.5,-15.))); }
-float depthAt(vec2 p){ vec2 q=p-vec2(4.5,-9.5); return smoothstep(.1,-2.8,pond(p))*(1.+.8*exp(-dot(q,q)/17.)); }
+float depthAt(vec2 p){
+#if GOL==1
+  return .10+1.75*smoothstep(.2,-9.5,pond(p)+.9*sin(p.x*.5+p.y*.3));
+#elif GOL==3
+  return .5+1.5*smoothstep(.2,-3.5,pond(p));
+#elif GOL==5
+  return .15+.95*smoothstep(.1,-4.5,pond(p)+.5*sin(p.x*.6+p.y*.4));
+#endif
+  vec2 q=p-vec2(4.5,-9.5); return smoothstep(.1,-2.8,pond(p))*(1.+.8*exp(-dot(q,q)/17.)); }
 uniform vec2 uSimC,uSimV; vec2 su(vec2 p){ return (p-uSimC)/uSimV+.5; }
 // Sunlight falling through a tree above the pond.
-float dapple(vec2 p){ vec2 w=vec2(sin(uTime*.23),cos(uTime*.19))*.12;
+float dapple(vec2 p){
+#if GOL==1
+  return 1.06;
+#elif GOL==5
+  return 1.02;
+#elif GOL==3
+  return .98;
+#endif
+  vec2 w=vec2(sin(uTime*.23),cos(uTime*.19))*.12;
   float n=soft(p*.55+w+3.)*.62+soft(p*1.5-w*2.)*.38; return mix(.42,1.12,smoothstep(.3,.62,n)); }
 vec3 tone(vec3 c){ c*=1.02; c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14); return pow(clamp(c,0.,1.),vec3(1./2.2)); }
 `;
@@ -68,6 +93,14 @@ void main(){
   float silt=smoothstep(.42,.75,fbm(P*.6+31.)); c=mix(c,vec3(.23,.19,.12)*(.75+.5*fbm(P*14.)),silt*.5*(1.-smoothstep(.1,.4,h)));
   float ao=mix(.32,1.,smoothstep(0.,.42,k.x)); float dif=max(dot(n,SUN),0.);
   c*=ao*(dif*1.45+.32);
+#if GOL==1
+  { vec2 q=P+.5*vec2(noise(P*.9),noise(P*.9+7.)); float rp=sin(q.y*8.5+q.x*1.6+3.*fbm(q*.8)),rx=cos(q.y*8.5+q.x*1.6+3.*fbm(q*.8)); vec3 sd=mix(vec3(.60,.47,.29),vec3(.74,.62,.42),fbm(P*2.2)); sd*=.86+.20*fbm(P*34.)+.13*rx*(.4+.6*noise(P*.7)); sd*=.95+.05*rp;
+    float k=step(.90,hash(floor(P*5.)))*0.; float peb=smoothstep(.70,.78,fbm(P*.75+21.)); c=mix(sd,c*1.25,peb*step(.3,k2.x)*.75); }
+#elif GOL==3
+  c=mix(c,vec3(.30,.40,.46)*(.5+dif*.8)*ao,.55);
+#elif GOL==5
+  { vec3 sd=mix(vec3(.30,.26,.13),vec3(.42,.36,.20),fbm(P*2.))*(.75+.5*fbm(P*26.)); c=sd*vec3(1.35,1.32,1.25); }
+#endif
   gl_FragColor=vec4(sqrt(c),1); }`;
 
 // Baked once: bank ground (alpha = land).
@@ -76,6 +109,14 @@ varying vec2 P;
 void main(){ float d=pond(P); float n=fbm(P*9.),m=fbm(P*2.2+4.); float e=.02;
   float g=(fbm(P*22.)-fbm((P+SUN.xy*e)*22.))*2.4;
   vec3 c=mix(vec3(.055,.045,.03),vec3(.075,.12,.028),smoothstep(.35,.6,m))*(.55+1.1*n)*(1.-g);
+#if GOL==1
+  { vec2 q=P; float t=fbm(q*3.),z=fbm(q*30.); c=mix(vec3(.60,.50,.36),vec3(.72,.62,.47),t)*(.84+.26*z)*(1.-g*.35); c*=mix(vec3(.50,.47,.45),vec3(1.),smoothstep(.15,1.5,d+(t-.5)*.7)); }
+  { float sa=smoothstep(-.35,.10,d+(n-.5)*.12); gl_FragColor=vec4(sqrt(c)*sa,sa); return; }
+#elif GOL==3
+  { float t=fbm(P*1.3),z=fbm(P*14.); c=mix(vec3(.66,.74,.84),vec3(.93,.95,.98),smoothstep(.25,.70,t))*(.90+.16*z); c*=mix(.70,1.,smoothstep(.0,.7,d)); float sa=smoothstep(-.12,.10,d+(n-.5)*.25); gl_FragColor=vec4(sqrt(c)*sa,sa); return; }
+#elif GOL==5
+  { float t=fbm(P*2.6),z=fbm(P*26.),ms=smoothstep(.7,1.9,d+(fbm(P*1.4)-.5)*1.5); vec3 sd=mix(vec3(.50,.42,.28),vec3(.62,.53,.37),t)*(.80+.34*z); c=mix(sd,mix(vec3(.06,.13,.025),vec3(.15,.24,.05),fbm(P*7.))*(.6+.8*z),ms); c*=mix(.55,1.,smoothstep(.05,.9,d)); float sa=smoothstep(-.30,.10,d+(n-.5)*.15); gl_FragColor=vec4(sqrt(c)*sa,sa); return; }
+#endif
   c*=smoothstep(-.1,.8,d)*.7+.3; float a=smoothstep(-.03,.05,d+(n-.5)*.2); gl_FragColor=vec4(sqrt(c)*a,a); }`;
 export const rockV = /*glsl*/`attribute vec4 aR; attribute vec2 aS; uniform vec2 uView,uCam; varying vec2 Q,P; varying vec4 R; varying vec2 S;
 void main(){ Q=position.xy*3.2; R=aR; S=aS; float c=cos(aR.w),s=sin(aR.w); vec2 q=Q*vec2(aR.z,aR.z*aS.x);
@@ -114,16 +155,28 @@ void main(){ float d=depthAt(P); vec2 u=su(P),w=P/WORLD+.5;
   float ca=min(web(q,uTime*.42+20.),1.6);
   float sun=dapple(P); float sh=texture2D(uShade,U).r;
   c*=sun*(1.-sh*.72)*(.78+ca*.62*mix(.35,1.,d)+foc);
+#if GOL==1
+  c*=exp(-d*vec3(1.75,.55,.36)); c+=vec3(.000,.030,.062)*min(d,1.9)*(.75+.4*sun);
+#elif GOL==3
+  c*=exp(-d*vec3(2.0,1.15,.85)); c+=vec3(.002,.034,.066)*min(d,2.)*(.6+.5*sun);
+#elif GOL==5
+  c*=exp(-d*vec3(1.55,.38,.62)); c+=vec3(.000,.040,.034)*min(d,1.2)*(.7+.4*sun);
+#else
   c*=exp(-d*vec3(1.55,.92,1.38)); c+=vec3(.010,.026,.015)*min(d,1.)*(.6+.5*sun);
+#endif
   gl_FragColor=vec4(c,1); }`;
 export const blurF = `precision highp float; varying vec2 U; uniform sampler2D uT; uniform vec2 uD;
 void main(){ float s=0.; for(int i=-4;i<=4;i++){ float f=float(i); s+=texture2D(uT,U+uD*f).r*exp(-f*f*.12); } gl_FragColor=vec4(vec3(s/4.95),1); }`;
 
 // The surface.
 export const waterF = common + /*glsl*/`
-varying vec2 P,U; uniform sampler2D uBed,uSim,uBank,uShade; uniform vec2 uPx; uniform float uCell,uMurk,uIce; uniform vec3 uSeason; uniform vec4 uHole[4]; uniform sampler2D uFrost,uPaint; uniform vec4 uPBox; uniform vec2 uPLook;
+varying vec2 P,U; uniform vec2 uCam; uniform sampler2D uBed,uSim,uBank,uShade; uniform vec2 uPx; uniform float uCell,uMurk,uIce; uniform vec3 uSeason; uniform vec4 uHole[4]; uniform sampler2D uFrost,uPaint; uniform vec4 uPBox; uniform vec2 uPLook;
 // distance to the nearest edge between splinters, and a number for that splinter
 vec2 splinter(vec2 p){ vec2 g=floor(p),f=fract(p); float a=9.,b=9.,id=0.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 c=vec2(i,j),h=hash2(g+c),q=c+h-f; float d=length(q); if(d<a){ b=a; a=d; id=h.x; } else if(d<b) b=d; } return vec2(b-a,id); }
+#if GOL==3
+// a floating slab: convex with uneven sides. x = distance to its edge, yz = direction of the nearest side
+vec3 slab(vec2 q,float r,float k){ float m=-9.; vec2 n=vec2(0); for(int i=0;i<8;i++){ float a=(float(i)+.55*hash(vec2(k,float(i))))*.7854+k; vec2 u=vec2(cos(a),sin(a)); float e=dot(q,u)-r*(.80+.32*hash(vec2(float(i)+3.,k))); if(e>m){ m=e; n=u; } } return vec3(m+.10*(softbm(q*2.6+k)-.5)+.03*soft(q*9.),n); }
+#endif
 vec2 breeze(vec2 p){ float e=.06,t=uTime; 
   #define W(q) (noise((q)*2.1+vec2(t*.35,t*.22))+.5*noise((q)*4.6-vec2(t*.5,-t*.3)))
   float a=W(p); return vec2(W(p+vec2(e,0))-a,W(p+vec2(0,e))-a)/e; }
@@ -149,7 +202,11 @@ void main(){
     if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){ vec4 a=texture2D(uPaint,q); vec3 pc=a.rgb*a.rgb;
       if(deep>0.){ pc=mix(pc*(.55+.6*sun),c*.75+vec3(.008,.022,.014),deep*.62); c=mix(c,pc,smoothstep(.1,.8,a.a)); }
       else { float t=soft(P*5.+w1*4.),al=smoothstep(m*.62,m*.62+.30,a.a*(1.-m*.35)*(1.-m*(.2+.6*t)))*(1.-smoothstep(.55,1.,m)); float edge=smoothstep(.25,.65,a.a)*smoothstep(1.,.8,a.a); pc*=(.72+.42*t)*(.66+.45*sun)*(1.-.22*edge); c=mix(c,pc,al*(.93-.35*m)); } } }
-  vec2 rp=P*.42+n.xy*3.4+2.; float leaf=smoothstep(.40,.60,softbm(rp)); 
+  vec2 rp=P*.42+n.xy*3.4+2.; float leaf=smoothstep(.40,.60,softbm(rp));
+#if GOL==1||GOL==3||GOL==5
+  leaf=.55;
+#endif
+
   vec3 sky=mix(vec3(.012,.03,.012),vec3(.50,.66,.74),leaf); float F=.035+.55*pow(1.-n.z,1.5);
   c=mix(c,sky,F); 
   c+=vec3(1.,.93,.78)*max(dot(g,-SUN.xy),0.)*.34*sun;
@@ -158,12 +215,32 @@ void main(){
   c+=vec3(1.,.94,.8)*(pow(sp,500.)*.35+pow(sp,60.)*.06)*sun;
   c*=1.-.38*lip;
   if(ice+rim+crack>0.){ float f=softbm(P*.55+3.),v=soft(P*1.9+f*2.),vein=smoothstep(.035,.0,abs(soft(P*.9+11.+f)-.5))+.6*smoothstep(.02,.0,abs(soft(P*2.1+31.)-.5)),dust=smoothstep(.55,.72,f+.10*soft(P*9.));
-    vec3 ic=mix(vec3(.30,.47,.55),vec3(.50,.66,.72),v)*(.62+.45*sun); c=mix(c,ic,ice*(.24+.24*v)); c+=vec3(.30,.36,.38)*vein*ice*.55; c=mix(c,vec3(.72,.79,.84)*(.6+.45*sun),dust*ice*.56);
+    vec3 ic=mix(vec3(.30,.47,.55),vec3(.50,.66,.72),v)*(.62+.45*sun); 
+#if GOL==3
+    dust=smoothstep(.50,.78,f+.10*soft(P*9.)+.42*smoothstep(-2.6,.1,pond(P))); c=mix(c,vec3(.20,.36,.43),ice*(.22+.10*v)); c+=vec3(.26,.32,.34)*smoothstep(.014,.0,abs(softbm(P*.42+11.)-.5))*ice*.6; c=mix(c,vec3(.70,.78,.84),dust*ice*.62);
+#else
+    c=mix(c,ic,ice*(.24+.24*v)); c+=vec3(.30,.36,.38)*vein*ice*.55; c=mix(c,vec3(.72,.79,.84)*(.6+.45*sun),dust*ice*.56);
+#endif
+
     c=mix(c,vec3(.86,.93,.97),clamp(crack*uIce*.9+rim*uIce*.85,0.,1.)); }
   vec4 b=texture2D(uBank,P/WORLD+.5); if(b.a>.003){ vec3 bc=b.rgb/max(b.a,.004); bc*=bc; float bg=dot(bc,vec3(.3,.5,.2)); bc=mix(bc,bg*mix(vec3(2.1,1.,.3),vec3(1.9,1.35,.35),soft(P*2.2)),uSeason.y*.6); bc=mix(bc,vec3(.60,.66,.73)*(.8+.3*soft(P*8.)),uSeason.x*smoothstep(.43,.52,softbm(P*.8+7.)+.16*soft(P*5.)+.05*soft(P*17.))*.94);
   bc=mix(bc,vec3(.80,.42,.52),uSeason.z*step(.86,soft(P*15.))*.7); c=c*(1.-b.a)+bc*b.a*sun*1.05; }
+#if GOL==3
+  { float d0=pond(P); for(int i=0;i<6;i++){ vec4 f; if(i==0) f=vec4(-2.3,.9,1.55,1.3); else if(i==1) f=vec4(.75,-2.9,1.75,4.1); else if(i==2) f=vec4(1.5,2.1,.62,2.2); else if(i==3) f=vec4(-3.0,-2.2,.50,5.7); else if(i==4) f=vec4(-1.7,-4.6,.72,3.3); else f=vec4(1.55,.25,.36,.7);
+      vec2 q=P-f.xy-vec2(.10*sin(uTime*.3+f.w),.08*cos(uTime*.26+f.w)); if(length(q)>f.z*1.9+.8) continue; vec3 sh=slab(q+vec2(-.30,.36),f.z,f.w),un=slab(q+vec2(-.05,.08),f.z*1.13,f.w),s1=slab(q,f.z,f.w),s0=slab(q+vec2(-.09,.13),f.z,f.w);
+      c*=1.-.40*smoothstep(.30,-.35,sh.x); float dp=smoothstep(.12,-.30,un.x+.25*(softbm(P*1.7+f.w)-.5)); c=mix(c,mix(vec3(.05,.30,.36),vec3(.20,.56,.60),smoothstep(-.1,-.35,un.x)),dp*.85);
+      float wall=smoothstep(.015,-.015,s0.x); c=mix(c,mix(vec3(.22,.50,.62),vec3(.45,.70,.78),soft(vec2(P.x*9.,P.y*2.))),wall);
+      float top=smoothstep(.012,-.012,s1.x); float t=softbm(P*1.5+f.w),z=softbm(P*13.); vec3 sn=mix(vec3(.66,.76,.86),vec3(.90,.94,.97),smoothstep(.25,.65,t))*(.90+.14*z); sn*=1.+.16*dot(s1.yz,normalize(SUN.xy))*smoothstep(-.16,-.02,s1.x); sn=mix(sn,vec3(.50,.72,.82),smoothstep(-.06,.0,s1.x)*.35); c=mix(c,sn,top);
+      c=mix(c,vec3(.75,.88,.92),smoothstep(.05,.0,abs(s0.x-.05))*(1.-wall)*(1.-top)*.35*soft(P*5.+uTime*.2)); }
+    c=mix(c,vec3(.85,.93,.95),smoothstep(.09,.0,abs(d0+.16+.10*sin(uTime*.5)+.2*(soft(P*2.)-.5)))*.6); }
+#elif GOL==1
+  { float d=pond(P),w=(softbm(P*.9+uTime*.04)-.5)*1.1; float n1=softbm(P*3.2+vec2(0.,uTime*.12)),n2=softbm(P*8.5-uTime*.05); float web=smoothstep(.10,.0,abs(n1-.5))*.6+smoothstep(.07,.0,abs(n2-.5))*.4;
+    float e=d+.32+w*.45,edge=smoothstep(.075,.0,abs(e))*.85, wash=smoothstep(1.5,.0,-e)*step(e,0.)*web*.55;
+    float br=d+3.1+w*1.5,line=smoothstep(.16,.0,abs(br))*smoothstep(.40,.60,soft(vec2(P.x*.45+3.,1.)))*(.55+.6*n2),tail=smoothstep(1.5,.0,br)*step(0.,br)*web*.42*smoothstep(.36,.6,soft(vec2(P.x*.45+3.,1.)));
+    c*=1.-.10*smoothstep(.5,.0,abs(br+.45)); c=mix(c,vec3(.90,.95,.96),clamp(edge+wash+line+tail,0.,.95)*step(d,.3)); }
+#endif
   // little waterfall on the right bank
-  vec2 f=P-vec2(10.5,1.2); if(f.x>-3.&&abs(f.y)<3.){ float ed=abs(f.y)+.35*soft(vec2(P.x*1.6,f.y>0.?3.:9.));
+  vec2 f=P-vec2(10.5,1.2); if(GOL!=1&&GOL!=3&&GOL!=4&&GOL!=5&&f.x>-3.&&abs(f.y)<3.){ float ed=abs(f.y)+.35*soft(vec2(P.x*1.6,f.y>0.?3.:9.));
     float strip=smoothstep(1.,.82,ed)*smoothstep(-.35,.15,f.x+.3*soft(P*3.)); float st=soft(vec2(P.x*1.1+uTime*2.6,P.y*8.))*.6+soft(vec2(P.x*2.6+uTime*4.,P.y*17.))*.4;
     c=mix(c,mix(vec3(.05,.13,.12),vec3(.62,.75,.76),smoothstep(.36,.78,st))*(.65+.4*soft(P*2.3)),strip*.95);
     float fo=smoothstep(2.1,.1,length(f*vec2(1.,1.15)))*(1.-strip)*(1.-b.a); float bu=soft(P*4.+vec2(uTime*1.5,0.))*.5+soft(P*11.+vec2(uTime*2.3,1.))*.3+soft(P*27.+vec2(uTime*2.6,4.))*.2; c=mix(c,vec3(.66,.78,.78),smoothstep(.62,1.12,fo*.72+bu*.85)*.9); }
@@ -291,3 +368,18 @@ export const flyV = /*glsl*/`uniform vec2 uView,uCam; uniform float uTime,uDot; 
 void main(){ vec2 w=uView*1.25; vec2 h=position.xy+vec2(sin(uTime*.23+position.z*40.),cos(uTime*.19+position.x*50.))*.06; vec2 q=(fract(h-uCam/w)-.5)*w; B=.35+.65*pow(.5+.5*sin(uTime*(1.2+position.z)+position.z*60.),2.);
   gl_Position=vec4(q/uView*2.,0,1); gl_PointSize=uDot*2.4; }`;
 export const flyF = /*glsl*/`precision highp float; varying float B; uniform float uGlow; void main(){ float r=length(gl_PointCoord*2.-1.); float a=pow(max(1.-r,0.),2.6)*.75+smoothstep(.16,.08,r); gl_FragColor=vec4(vec3(1.,.92,.38)*a*B*uGlow,1.); }`;
+
+// Sea animals are pictures that bend along the spine of the fish. uWay: 1 beats its wings, 2 pulses like an octopus, 3 ripples its rim, 4 rows with its flippers.
+export const texV = /*glsl*/`
+attribute vec4 aP; uniform vec2 uView,uCam,uShift; uniform vec2 uSp[14]; uniform float uL,uFlap,uWay,uAsp; varying vec2 T,P,N;
+vec2 sp(float u){ float f=clamp(u,0.,.9999)*13.; int i=int(f); float t=fract(f); vec2 b=uSp[i],c=uSp[min(i+1,13)],a=i>0?uSp[i-1]:2.*b-c,d=i<12?uSp[i+2]:2.*c-b;
+  return .5*(2.*b+(c-a)*t+(2.*a-5.*b+4.*c-d)*t*t+(3.*b-a-3.*c+d)*t*t*t); }
+void main(){ float u=aP.y,v=aP.z,w=1.,q=abs(v); vec2 t=normalize(sp(min(u+.05,1.))-sp(max(u-.05,0.))+1e-5),r=vec2(t.y,-t.x);
+  if(uWay>.5&&uWay<1.5) w-=.13*q*(.5+.5*uFlap); else if(uWay>1.5&&uWay<2.5) w*=1.+.26*uFlap*smoothstep(.45,1.,u); else if(uWay>2.5&&uWay<3.5) w+=.05*q*sin(u*26.+uFlap*4.); 
+  float s=uWay>1.5&&uWay<2.5?1.-.07*uFlap*smoothstep(.4,1.,u):1.,k=uWay>3.5?.11*uFlap*smoothstep(.45,1.,q):0.;
+  vec2 pos=sp(u*s)+r*v*w*uAsp*.5*uL+t*k*uL+uShift; T=vec2(1.-u,.5-v*.5); N=r; P=pos; gl_Position=vec4((pos-uCam)/uView*2.,0,1); }`;
+export const texF = common + /*glsl*/`
+varying vec2 T,P,N; uniform sampler2D uPic; uniform float uDeep,uShadow,uGhost;
+void main(){ vec4 a=texture2D(uPic,T); if(a.a<.02) discard; if(uShadow>.5){ gl_FragColor=vec4(vec3(1.),a.a*.9*(1.-uGhost)); return; }
+  vec3 c=pow(a.rgb/max(a.a,.001)*a.a,vec3(2.2)); float ca=.85+.4*smoothstep(.45,.75,noise(P*3.2+uTime*.5)*.6+noise(P*6.-uTime*.6)*.4);
+  c*=dapple(P)*ca*1.12; c=c*exp(-uDeep*vec3(1.5,.68,.95)*.8)+vec3(.004,.020,.018)*uDeep; gl_FragColor=vec4(c,a.a*(1.-uGhost)); }`;

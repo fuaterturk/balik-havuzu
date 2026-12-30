@@ -23,11 +23,11 @@ export const girl = (up = true) => svg(`
 
 /* friends: rendered in 3D (see balik-oyunu-3d); a full picture for the bank and a face for the badge */
 const pic = n => `<img alt="" draggable="false" src="img/${n}.webp">`;
-export const whole = Object.fromEntries(['ordek', 'kurbaga', 'kedi', 'kaplumbaga', 'baykus', 'kunduz', 'ayi'].map(n => [n, pic(n)]));
+export const whole = Object.fromEntries(['ordek', 'kurbaga', 'kedi', 'kaplumbaga', 'baykus', 'kunduz', 'ayi', 'yengec', 'penguen', 'papagan'].map(n => [n, pic(n)]));
 export const pals = { ...Object.fromEntries(Object.keys(whole).map(n => [n, pic(n + '-yuz')])),
   uyku: svg('<path d="M64 10A42 42 0 1 0 90 70 34 34 0 0 1 64 10z" fill="#ffe07a" stroke="#e0a81c" stroke-width="4" stroke-linejoin="round"/><path d="M30 52q6 6 13 1M54 62q6 6 13 1" stroke="#a87410" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M68 28h16L70 44h16" fill="none" stroke="#6f7fd6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>') };
 // width of each picture in pond units
-export const wide = { ordek: 2.5, kurbaga: 2.3, kedi: 2.7, kaplumbaga: 2.8, baykus: 2.7, kunduz: 2.8, ayi: 3.7 };
+export const wide = { ordek: 2.5, kurbaga: 2.3, kedi: 2.7, kaplumbaga: 2.8, baykus: 2.7, kunduz: 2.8, ayi: 3.7, yengec: 2.7, penguen: 2.9, papagan: 2.6 };
 
 /* a plain fish sign, tinted */
 export const sign = (c, d, w = 100) => `<svg viewBox="0 0 100 60" style="width:${w}%"><path d="M8 30C22 8 52 4 70 24L94 8q-7 22 0 44L70 36C52 56 22 52 8 30z" fill="${c}" stroke="${d}" stroke-width="4" stroke-linejoin="round"/><circle cx="26" cy="26" r="4.500" fill="#fff"/><circle cx="25" cy="26" r="2.400" fill="#111"/></svg>`;

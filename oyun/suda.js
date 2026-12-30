@@ -24,6 +24,7 @@ export const THINGS = [['Taş', 1, 'tas', 1.7], ['Anahtar', 1, 'anahtar', 1.8], 
 
 import { press } from './press.js';
 import { whole } from './art.js';
+import { lakeTasks } from './gorevler.js';
 
 export function onWater({ api, stage, picks, say, tone, plop, SINKS, FLOATS }) {
   const { cam, view, toPx, toWorld, pond, splash, ripple, frozen, suda, bound } = api, H = () => innerHeight, W = () => innerWidth;
@@ -169,5 +170,5 @@ export function onWater({ api, stage, picks, say, tone, plop, SINKS, FLOATS }) {
       if (Math.hypot(fish.x - gx, fish.y - gy) < .5) { won = true; id = null; hand.style.opacity = 0; path = []; svg.innerHTML = ''; food.classList.add('gone'); splash(gx, gy, 2.6); ripple(gx, gy, .5, -.1); plop(260, .35); for (let i = 1; i < 4; i++) r.wait(i * .22, () => plop(420 + i * 70, .2)); if (++round < 2) { api.chime(); api.confetti(14); say('Balık yemi buldu!'); r.wait(1.9, () => cv.classList.remove('on')); r.wait(2.5, build); } else end('Balık yemi buldu! Aferin!'); } }
     r.wait(1.2, build); }
 
-  return { yaz, sekil: yaz, labirent, batar, zipla, kopuk, besle, harfyaz: yaz, harfkopuk: kopuk, kelime, lake: r => scene(r, .04, () => {}) };
+  return { ...lakeTasks({ api, stage, picks, say, tone, plop, scene, field, spread, ring, wet, again }), yaz, sekil: yaz, labirent, batar, zipla, kopuk, besle, harfyaz: yaz, harfkopuk: kopuk, kelime, lake: r => scene(r, .04, () => {}) };
 }
