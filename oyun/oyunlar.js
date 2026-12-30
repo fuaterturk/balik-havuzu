@@ -1,6 +1,7 @@
 // The small games: memory under the leaves, the frog choir, sink or float, the way to mother duck, and a fish painted by the child.
 // Also the play-time limit that a grown-up sets, and the breathing fish at bedtime.
 // Nothing here can be lost: a wrong try shows more help, never a penalty.
+import { timeBox, day, buzz } from './ayarlar.js';
 import { hen, chick, pals, cross } from './art.js';
 import { onWater } from './suda.js';
 import { press } from './press.js';
@@ -103,17 +104,9 @@ export function games(api) {
 
   /* ---------- play time ---------- */
   // Minutes a day, chosen by a grown-up. Choosing starts the day's count again.
-  const LIMIT = [15, 20, 30, 0], box = $('#limit'), bed = $('#bed'), day = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }; s.limit ||= 0; let kept = 0, near = false, inBed = false, grace = 0;
-  const today = () => { if (s.spentOn !== day()) { s.spentOn = day(); s.spent = 0; } return s.spent || 0; }, over = () => s.limit > 0 && today() >= s.limit * 60; box.querySelector('.x').innerHTML = cross; box.querySelector('.x').onclick = () => box.classList.remove('on');
-  // A tap opens it; a sum that a small child cannot do yet keeps the choice with the grown-up.
-  function lock() { const n = () => 3 + Math.floor(Math.random() * 7); let a = n(), b = n(); while (a * b < 12) b = n(); let typed = ''; box.classList.add('kilit', 'on'); const show = () => { box.querySelector('.sumq').textContent = `${a} × ${b} = ${typed || '?'}`; }; show();
-    box.querySelector('.g').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(d => `<button>${d}</button>`).join(''); [...box.querySelectorAll('.g button')].forEach(k => { k.onclick = () => { if (typed.length > 1) return; typed += k.textContent; show(); plop(500, .12); if (typed.length < 2) return; const right = +typed === a * b; setTimeout(() => { if (!box.classList.contains('kilit') || !box.classList.contains('on')) return; if (right) ask(); else { plop(220, .2); lock(); } }, 350); }; }); }
-  // In the app a grown-up can look for a newer game; the app fetches it by itself anyway.
-  let looking = 0;
-  function newer() { const P = window.Telefon, b = box.querySelector('.yeni'), note = box.querySelector('small'); b.hidden = !P?.bak; if (!P?.bak) return; b.textContent = 'Yeni sürüm var mı?'; const TELL = { ayni: 'En yeni sürüm sende.', wifi: 'Yeni sürüm var. İndirmek için Wi-Fi gerekli.', kabuk: 'Yeni sürüm için yeni APK kurulmalı.' };
-    b.onclick = () => { clearInterval(looking); note.textContent = 'Bakılıyor…'; P.bak(); let n = 0; looking = setInterval(() => { const [w, ...rest] = P.durum().split(' '); if (++n < 3) return; if (w === 'bakiyor') { if (n === 20) note.textContent = 'Bağlantı yavaş, biraz bekle…'; return; } if (w === 'iniyor') { note.textContent = `Sürüm ${rest[0]} iniyor…`; return; } clearInterval(looking);
-      if (w === 'hazir') { note.textContent = `Sürüm ${rest[0]} indi.`; b.textContent = 'Yeni sürümü aç'; b.onclick = () => P.yenile(); } else note.textContent = TELL[w] || `Olmadı: ${rest.join(' ')}`; }, 400); }; }
-  function ask() { box.classList.remove('kilit'); const nr = window.Telefon?.surum?.(); box.querySelector('small').textContent = nr ? `Oyun sürümü ${nr}${window.Telefon.uygulama ? ` · Uygulama ${Telefon.uygulama()}` : ''}` : ''; newer(); box.querySelector('.g').innerHTML = LIMIT.map(m => `<button class="${m === s.limit ? 'now' : ''}">${m ? `<b>${m}</b>dakika` : '<b>∞</b>sınırsız'}</button>`).join(''); [...box.querySelectorAll('.g button')].forEach((b, i) => { b.onclick = () => { s.limit = LIMIT[i]; s.spentOn = day(); s.spent = 0; near = false; save(); box.classList.remove('on'); wakeUp(); marks(); plop(600, .15); }; }); box.classList.add('on'); }
+  const bed = $('#bed'); s.limit ||= 0; let kept = 0, near = false, inBed = false, grace = 0;
+  const today = () => { if (s.spentOn !== day()) { s.spentOn = day(); s.spent = 0; } return s.spent || 0; }, over = () => s.limit > 0 && today() >= s.limit * 60;
+  const { lock } = timeBox({ s, save, plop, chosen: () => { near = false; marks(); }, closed: picked => { if (picked) wakeUp(); } });
   const marks = () => document.querySelectorAll('.clock').forEach(c => { c.querySelector('em').textContent = s.limit || ''; });
   document.querySelectorAll('.clock').forEach(c => { c.innerHTML = clock + '<em></em>'; c.onpointerdown = e => e.stopPropagation(); c.onclick = e => { e.stopPropagation(); plop(600, .15); lock(); }; }); marks();
   // The game's clock beside the stars: minutes left today, or minutes played when there is no limit. A tap opens the choice.
@@ -125,5 +118,5 @@ export function games(api) {
   function wakeUp() { if (!inBed) return; inBed = false; turn++; bed.className = ''; api.wakeNow(); }
   function clockTick(dt, t, calmNow) { if (inBed) return; today(); s.spent += dt; if (t > at) { at = t + .5; showTime(); } if (t > kept) { kept = t + 10; save(); } if (!s.limit) return; const left = s.limit * 60 - s.spent; if (left < 90 && left > 0 && !near && calmNow) { near = true; say('Birazdan uyku vakti.'); } if (left > 0) { grace = 0; return; } grace += dt; if (calmNow || grace > 90) toBed(); }
 
-  return { open, lake: () => lake(round()), clockTick, toBed, over, inBed: () => inBed, busy: () => !!document.querySelector('#shelf.on,#paint.on,#bed.on,#limit.on'), stop: () => { turn++; }, paintFish, greet: f => { say('Balığın seni çok seviyor!'); }, hold: f => { plop(620, .2); try { navigator.vibrate?.(30); } catch {} ownMenu(f); } };
+  return { open, lake: () => lake(round()), clockTick, toBed, over, inBed: () => inBed, busy: () => !!document.querySelector('#shelf.on,#paint.on,#bed.on,#limit.on'), stop: () => { turn++; }, paintFish, greet: f => { say('Balığın seni çok seviyor!'); }, hold: f => { plop(620, .2); buzz(30); ownMenu(f); } };
 }
