@@ -158,7 +158,7 @@ void main(){ float d=depthAt(P); vec2 u=su(P),w=P/WORLD+.5;
 #if GOL==1
   c*=exp(-d*vec3(1.75,.55,.36)); c+=vec3(.000,.030,.062)*min(d,1.9)*(.75+.4*sun);
 #elif GOL==3
-  c*=exp(-d*vec3(2.0,1.15,.85)); c+=vec3(.002,.034,.066)*min(d,2.)*(.6+.5*sun);
+  c*=exp(-d*vec3(1.55,.62,.42)); c+=vec3(.004,.062,.100)*min(d,2.)*(.6+.5*sun);
 #elif GOL==5
   c*=exp(-d*vec3(1.55,.38,.62)); c+=vec3(.000,.040,.034)*min(d,1.2)*(.7+.4*sun);
 #else

@@ -13,5 +13,26 @@ const LAKES = {
       { name: 'Balon balığı', tex: 'balon', eats: [4, 9, 1], stars: 2, L: 1.25, at: [-5.5, -.5, 2.8], n: 2, z: .35, wave: .6, up: 2 },
       { name: 'Deniz kaplumbağası', tex: 'denizk', eats: [], stars: 0, L: 2.3, at: [1, -4.5, 5.5], n: 1, z: .25, wave: .25, way: 4, pet: true }],
     things: [['yildiz', 2.4, 2.5, .8, 'Bu bir denizyıldızı.', 1], ['yildiz', -5.4, 1.6, .65, 'Bu bir denizyıldızı.', 1], ['kabuk', -.2, 6.9, .6, 'Bu bir deniz kabuğu.'], ['salyan', 5.2, 6.4, .55, 'Bu bir deniz kabuğu.'], ['kabuk', -8.4, 7.4, .6, 'Bu bir deniz kabuğu.']] },
+  3: { ad: 'Buzul denizi', who: 'penguen', greet: 'Buzul denizine hoş geldin!', cam: [0, 1.4],
+    pond: (x, y) => Math.max(y - 5 + .7 * Math.sin(x * .6 + 1) + .3 * Math.sin(x * 1.5), edge(x, y)),
+    // the floes that shaders.js draws: the bait goes round them
+    floats: [[-2.3, .9, 1.5], [.75, -2.9, 1.7], [1.5, 2.1, .6], [-3, -2.2, .5], [-1.7, -4.6, .7], [1.55, .25, .36]],
+    spots: [[-6, 8.4], [-.8, 7.6], [4.6, 8.2]], leapers: [0, 2], tasks: ['karsiya', 'fok', 'yavru', 'boylar'],
+    species: [
+      { name: 'Somon', eats: [3, 0, 4, 6], stars: 2, col: [[.24, .27, .30], [.72, .70, .68], [.62, .26, .20]], cov: [.4, 2], kind: 2, shape: [.95, 1.2, .95], L: 1.9, at: [2.6, -.8, 3.2], n: 3, z: .35 },
+      { name: 'Morina', eats: [4, 0, 8], stars: 2, col: [[.20, .17, .07], [.62, .56, .36], [.40, .34, .16]], cov: [.4, 2], kind: 3, shape: [1.02, 1.1, 1.05], L: 2.1, at: [-5, -6.5, 3.4], n: 2, z: .5 },
+      { name: 'Alabalık', eats: [3, 0, 6, 11], stars: 2, col: [[.36, .20, .09], [.74, .50, .28], [.80, .28, .08]], cov: [.4, 2], kind: 2, shape: [.92, 1.25, .9], L: 1.5, at: [5, 1.2, 2.8], n: 2, z: .3 },
+      { name: 'Ringa', eats: [1, 4, 9], stars: 1, col: [[.05, .15, .27], [.62, .74, .80], [.22, .34, .42]], cov: [.4, 2], kind: 6, shape: [.78, 1.15, .8], L: 1.15, at: [-1.5, -1.5, 3.8], n: 4, z: .25 }],
+    things: [] },
+  5: { ad: 'Tropik göl', who: 'papagan', greet: 'Tropik göle hoş geldin!', cam: [0, 1.8],
+    pond: (x, y) => Math.max(y - 5.6 - .9 * Math.sin(x * .5 + 2.2) + .25 * Math.sin(x * 1.4), 2.4 - Math.hypot(x - 2.6, y + 5.2), edge(x, y)),
+    spots: [[-5.6, 9.4], [-.6, 9.2], [4.8, 9]], leapers: [0, 2], tasks: ['renkbul', 'nilufer', 'cicek'],
+    species: [
+      { name: 'Mavi balık', eats: [2, 1, 9], stars: 1, col: [[.008, .09, .62], [.02, .26, .90], [.03, .20, .85]], cov: [.4, 2], kind: 6, shape: [1.45, 2.6, 1.5], L: 1.35, at: [-1.4, 1.4, 3.2], n: 2, z: .3 },
+      { name: 'Kırmızı balık', eats: [2, 0, 11], stars: 1, col: [[.70, .012, .008], [.90, .06, .012], [.88, .05, .02]], cov: [.4, 2], kind: 6, shape: [1.3, 1.9, 1.3], L: 1.5, at: [2, .2, 3], n: 2, z: .3 },
+      { name: 'Sarı balık', eats: [1, 5, 10], stars: 2, col: [[.90, .52, .01], [1, .76, .04], [1, .62, .02]], cov: [.4, 2], kind: 6, shape: [1.75, 1.6, 1.7], L: 1.3, at: [-5, 2, 3], n: 2, z: .3 },
+      { name: 'Yeşil balık', eats: [5, 1, 4], stars: 2, col: [[.02, .30, .04], [.10, .58, .10], [.06, .46, .08]], cov: [.4, 2], kind: 6, shape: [1.2, 1.4, 1.2], L: 1.6, at: [5.5, 1.6, 3], n: 2, z: .35 },
+      { name: 'Mor balık', eats: [9, 2, 8], stars: 3, col: [[.20, .02, .42], [.44, .10, .74], [.50, .10, .72]], cov: [.4, 2], kind: 6, shape: [1.5, 3.1, 1.6], L: 1.45, at: [-3.5, -5.5, 3.2], n: 2, z: .35 }],
+    things: [] },
 };
 export const lake = LAKES[GOL] || null;
