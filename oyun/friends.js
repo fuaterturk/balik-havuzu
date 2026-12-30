@@ -79,6 +79,7 @@ export function friends(api) {
 
   // Called when a fish is in the child's hands; returns what to say about it.
   function caught(f) {
+    if (f.own) return 'Yaşasın! Bu balık senin!';   // it does not count for a wish or for the fish book
     s.catches++; s.album[f.sp] = (s.album[f.sp] || 0) + 1; const n = species[f.sp].name; save(); if (!q || q.puzzle || q.ready) return `Yaşasın! ${n}!`;
     if (q.total && wants(f)) { q.got++; drawBubble(); pal.classList.add('hop'); if (q.got >= q.need) q.ready = true; return `Yaşasın! ${n}! ${cap(num[q.got])}!${q.ready ? ' Hepsi tamam!' : ''}`; }
     if (q.sp.includes(f.sp)) { q.ready = true; pal.classList.add('hop'); return `Yaşasın! ${q.big ? 'Büyük' : 'Küçük'} balık!`; }
@@ -275,5 +276,5 @@ export function friends(api) {
   function begin() { started = true; next = T + 5; hungry = T + 9; if (s.done >= PER_DAY) { s.done = 0; save(); } if (play.over()) return play.toBed(true); say(`Merhaba! Havuzuna hoş geldin!${s.mev ? '' : ' Göl dondu!'}`); }
   setSky(); mood.murk = s.murk; mood.night = +!!mood.toNight; mood.eve = +!!mood.toEve;
   layBook(); $('#girl').innerHTML = girl(); $('#cheer').innerHTML = girl();
-  return { awake, floats, basket: net, tapLitter, litter: () => trash, asker: () => q && !q.puzzle && !q.ready ? q.who : null, month: () => SEASON[s.mev][0], foul: () => !!s.foul, appetite: () => 1 - .7 * s.murk, open: i => i < s.knows, baits, fresh: () => fresh, newBait, flock, callDucks, dirt, relang: () => { if (q) q.word = q.opt = null; }, begin, tick, play, greet, caught, freed, wants, picky: () => !!q && !q.puzzle && !q.any && !q.ready, bring, junk, junkShow, feed, mood, lamps, state: () => ({ q, s, asleep, T }), test: (type, lv) => { if (lv !== undefined) s.lv[type] = lv; q = make(type); come(); }, setSky, sky: i => { sky = i; skyT = 0; setSky(); }, skyNow: () => [mood.name, skyT], skyLeft: v => { skyT = LAST - v; }, toys: () => els, finish };
+  return { awake, floats, basket: net, tapLitter, litter: () => trash, asker: () => q && !q.puzzle && !q.ready ? q.who : null, month: () => SEASON[s.mev][0], foul: () => !!s.foul, appetite: () => 1 - .7 * s.murk, open: i => i < s.knows, baits, fresh: () => fresh, newBait, flock, callDucks, dirt, relang: () => { if (q) q.word = q.opt = null; }, begin, tick, play, greet, hold: play.hold, caught, freed, wants, picky: () => !!q && !q.puzzle && !q.any && !q.ready, bring, junk, junkShow, feed, mood, lamps, state: () => ({ q, s, asleep, T }), test: (type, lv) => { if (lv !== undefined) s.lv[type] = lv; q = make(type); come(); }, setSky, sky: i => { sky = i; skyT = 0; setSky(); }, skyNow: () => [mood.name, skyT], skyLeft: v => { skyT = LAST - v; }, toys: () => els, finish };
 }

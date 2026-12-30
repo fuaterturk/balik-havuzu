@@ -123,5 +123,5 @@ export function games(api) {
   function wakeUp() { if (!inBed) return; inBed = false; turn++; bed.className = ''; api.wakeNow(); }
   function clockTick(dt, t, calmNow) { if (inBed) return; today(); s.spent += dt; if (t > at) { at = t + .5; showTime(); } if (t > kept) { kept = t + 10; save(); } if (!s.limit) return; const left = s.limit * 60 - s.spent; if (left < 90 && left > 0 && !near && calmNow) { near = true; say('Birazdan uyku vakti.'); } if (left > 0) { grace = 0; return; } grace += dt; if (calmNow || grace > 90) toBed(); }
 
-  return { open, lake: () => lake(round()), clockTick, toBed, over, inBed: () => inBed, busy: () => !!document.querySelector('#shelf.on,#paint.on,#bed.on,#limit.on'), stop: () => { turn++; }, paintFish, greet: f => { say('Balığın seni çok seviyor!'); ownMenu(f); } };
+  return { open, lake: () => lake(round()), clockTick, toBed, over, inBed: () => inBed, busy: () => !!document.querySelector('#shelf.on,#paint.on,#bed.on,#limit.on'), stop: () => { turn++; }, paintFish, greet: f => { say('Balığın seni çok seviyor!'); }, hold: f => { plop(620, .2); try { navigator.vibrate?.(30); } catch {} ownMenu(f); } };
 }
