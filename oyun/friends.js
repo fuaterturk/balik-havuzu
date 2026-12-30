@@ -57,7 +57,7 @@ export function friends(api) {
   const g = { x: 0, y: 0, in: 0, on: false, talk: 0 }; let glide = null;
   // Where the camera rests so that the whole friend is in sight; on a wide screen the friend sits to the left.
   const aim = ([x, y]) => [x + (view.x > view.y ? 2.6 : .9), y - Math.min(2.8, view.y / 2 - (wide[q.who] || 2) * .9)];
-  function come() { const near = spots.map(p => { const [x, y] = aim(p); return [p, Math.hypot(x - cam.x, y - cam.y)]; }).sort((a, b) => a[1] - b[1])[0]; [g.x, g.y] = near[0]; g.on = true; g.in = 0; g.who = q.who; $('#hand').classList.remove('on'); guest.innerHTML = whole[q.who]; palFace.innerHTML = pals[q.who]; pal.className = 'on new'; drawBubble(); look(); }
+  function come() { const near = spots.map(p => { const [x, y] = aim(p); return [p, Math.hypot(x - cam.x, y - cam.y)]; }).sort((a, b) => a[1] - b[1])[0]; [g.x, g.y] = near[0]; g.on = true; g.in = 0; g.who = q.who; $('#hand').classList.remove('on'); guest.innerHTML = whole[q.who]; palFace.innerHTML = pals[q.who]; pal.className = 'on new'; drawBubble(); look(); awake(); }
   const look = () => { if (!lure.on && !api.knocking() && (rod.state === 'off' || rod.state === 'pick')) glide = [...aim([g.x, g.y]), T + 2.6]; };
   const talk = x => { g.talk = T + (lang === 'en' ? 6 : 3.2); say(x, q?.who, true); };
   function visitor(dt, t) {
@@ -121,7 +121,7 @@ export function friends(api) {
     later(last ? 5.5 : 3.6, () => { hide(); g.on = false; setSky(true); if (last) sleep(); else if (w.back) later(1.2, () => { if (q) return; q = w.back; come(); talk(ask()); }); else next = T + 12; giftBtn.classList.toggle('call', stars() >= decor[0].cost); }); }
   function sleep() { asleep = true; sky = 3; skyT = 0; setSky(true); palFace.innerHTML = pals.uyku; bubble.style.display = 'none'; pal.className = 'on'; }
 
-  let hold = 0; pal.addEventListener('pointerdown', () => { hold = T; }); pal.onclick = guest.onclick = balloon.onclick = () => {
+  let hold = 0; pal.addEventListener('pointerdown', () => { hold = T; }); pal.onclick = guest.onclick = balloon.onclick = () => { awake();
     if (rod.state === 'show' || rod.state === 'hook' || rod.state === 'cast') return; pal.classList.remove('new');
     if (asleep) { if (T - hold > 2.5) { asleep = false; s.done = 0; sky = skyT = 0; save(); pal.className = ''; setSky(true); next = T + 4; } else say(`Şşş, dostların uyuyor. Yarın görüşürüz!`); return; }
     if (!q || !g.on || q.ready) return; if (q.clean) { talk(ask()); toLitter(); } else if (q.puzzle) puzzle(); else { look(); talk(ask()); bring(); } };
@@ -138,7 +138,7 @@ export function friends(api) {
   // The day's litter floats in the pond where it can be seen; only the basket collects it (or a lucky hook); a tap just points at the basket.
   let net = null, trash = [], drift = 170, warned = s.murk > .5; const free = () => !net?.on && (rod.state === 'off' || rod.state === 'pick'), quiet = () => free() && !lure.on && !yearBox.classList.contains('on') && !quiz.className && !shop.classList.contains('on') && !album.classList.contains('on') && !play.busy();
   function float(i, far) { const day = new Date().getDate(), k = litter[(day * 2 + i) % litter.length], a = i * 2.3 + day; let [x, y] = wetSpot(-2.6 + Math.cos(a) * 2.9, 4.6 + Math.sin(a) * 3.2); if (far) for (let n = 0; n < 30 && Math.abs(x - cam.x) < view.x / 2 + 1 && Math.abs(y - cam.y) < view.y / 2 + 1; n++) [x, y] = wetSpot(live(-8, 6), live(-2, 11));
-    const e = document.createElement('div'); e.className = 'dec lit'; e.innerHTML = k.art; layer.prepend(e); const o = { k, d: { x, y }, x, y, e, ph: live(0, 9), a: live(0, 6.28), lit: true }; e.onclick = () => { if (!free() || quiz.className) return; plop(420, .25); splash(o.x, o.y, 1); net.hint(); }; trash.push(o); }
+    const e = document.createElement('div'); e.className = 'dec lit'; e.innerHTML = k.art; layer.prepend(e); const o = { k, d: { x, y }, x, y, e, ph: live(0, 9), a: live(0, 6.28), lit: true }; e.onclick = () => { if (!free() || quiz.className) return; plop(420, .25); splash(o.x, o.y, 1); awake(); net.hint(); }; trash.push(o); }
   const scatter = () => { trash.forEach(o => o.e.remove()); trash = []; for (let i = 0; i < s.litter; i++) float(i); };
   scatter();
   const asJunk = o => ({ junk: { ...o.k, from: o }, L: 1.1, x: 0, y: 0, mesh: {}, shade: {}, take() { o.gone = true; }, leave() { o.gone = false; } });
@@ -162,9 +162,9 @@ export function friends(api) {
   let check = 0, kept = 0, news = false;
   function dirt(dt, t) {
     s.murk = clamp(s.murk + (s.litter ? dt / 660 * Math.min(1, s.litter / 3) : -dt / 6), 0, 1); if (t > kept) { kept = t + 10; save(); }
-    if ((drift -= dt) < 0) { drift = 170; if (s.litter < 5 && !s.foul && !asleep) { float(trash.length + int(0, 4), true); s.litter = trash.length; save(); } }
+    if ((drift -= dt) < 0) { drift = 170; if (s.litter < 5 && !s.foul && !asleep) { float(trash.length + int(0, 4), true); s.litter = trash.length; save(); awake(); } }
     if (s.murk > .5 && !warned && quiet() && g.talk < t) { warned = true; say('Su kirleniyor. Çöpleri toplayalım!'); }
-    if (s.murk >= .9 && s.litter && !s.foul) { s.foul = true; save(); }
+    if (s.murk >= .9 && s.litter && !s.foul) { s.foul = true; save(); awake(); }
     layer.classList.toggle('dirty', !!s.foul);
     if (s.foul && !asleep && quiet() && !q?.clean && !q?.ready) { const back = q; q = make('temiz'); if (back) { q.who = back.who; q.back = back; } come(); tone(420, 320, .3, .1, 'triangle'); later(1.3, () => { if (q?.clean) talk(ask()); }); }
     if (t < check) return; check = t + (s.litter ? 2.5 : .6); const all = fish.filter(f => !f.baby), away = all.filter(f => f.gone || f.leaving), want = s.litter ? clamp(Math.round((s.murk - .3) / .6 * 9), 0, 9) : 0;
@@ -247,6 +247,16 @@ export function friends(api) {
 
   /* ---------- every frame ---------- */
   const lamps = Array.from({ length: 6 }, () => [0, 0, 0]);
+  /* ---------- a clear view: the buttons leave when nobody uses them ---------- */
+  const SHOWN = 6, menu = $('#menu'), OPEN = '#quiz.on,#shelf.on,#paint.on,#shop.on,#album.on,#seasons.on,#bed.on,#limit.on'; let idle = 0, wasOff = true, since = 0;
+  const awake = () => { idle = 0; if (document.body.classList.contains('sade')) { document.body.classList.remove('sade'); since = performance.now(); } };
+  menu.onclick = () => { awake(); plop(600, .15); };
+  addEventListener('pointerdown', e => { if (e.target.closest?.('#stars,#time,#lang,#year,#book,#games,#gift,#snd,#scoop,#rod,#bug,#pal,#tray')) idle = 0; }, true);
+  // The big games button comes up where the finger still is: the same tap must not open it.
+  addEventListener('click', e => { if (e.detail && performance.now() - since < 350 && e.target.closest?.('#games')) { e.stopPropagation(); e.preventDefault(); } }, true);
+  function clearView(dt) {
+    const off = rod.state === 'off'; if (off && !wasOff) awake(); wasOff = off; if (quiz.className || rod.state === 'pick' || rod.state === 'show' || document.querySelector(OPEN)) { awake(); return; }
+    idle += dt; if (idle > SHOWN) document.body.classList.add('sade'); menu.classList.toggle('call', idle > 25 && idle % 25 < 4); }
   function tick(dt, t) {
     T = t; for (const f of [...loops]) if (!f(dt)) loops.splice(loops.indexOf(f), 1); for (const l of lines.filter(l => l[0] <= t)) { lines.splice(lines.indexOf(l), 1); l[1](); }
     const e = 1 - Math.exp(-dt * .7); mood.night += ((mood.toNight ? 1 : 0) - mood.night) * e; mood.eve += ((mood.toEve ? 1 : 0) - mood.eve) * e; mood.rain += ((mood.toRain ? 1 : 0) - mood.rain) * e; mood.murk += (s.murk - mood.murk) * e;
@@ -257,11 +267,11 @@ export function friends(api) {
       o.e.style.width = o.e.style.height = w + 'px'; o.e.style.transform = `translate(${x - w / 2}px,${y - w / 2 + Math.sin(t * 1.4 + o.ph) * 1.5}px) rotate(${o.a + Math.sin(t * .8 + o.ph) * .06}rad)`; }
     if (started) { dirt(dt, t); ducks(dt, t); }
     visitor(dt, t); net.step(dt, t); net.call((s.foul || !!q?.clean) && quiet()); $('#rod').style.visibility = $('#bug').style.visibility = net.on ? 'hidden' : ''; layer.classList.toggle('busy', lure.on || net.on || rod.state === 'cast' || rod.state === 'hook'); yearBtn.style.display = $('#games').style.display = bookBtn.style.display = giftBtn.style.display = started && rod.state === 'off' && !lure.on && !net.on ? 'grid' : 'none';
-    if (!started) return; play.clockTick(dt, t, quiet() && !q?.ready && g.talk < t); if (play.inBed()) return; skyStep(dt); toys(dt, t); if (s.day !== today()) { newDay(); scatter(); g.on = false; asleep = false; q = null; pal.className = ''; next = t + 6; setSky(); }
+    if (!started) return; clearView(dt); play.clockTick(dt, t, quiet() && !q?.ready && g.talk < t); if (play.inBed()) return; skyStep(dt); toys(dt, t); if (s.day !== today()) { newDay(); scatter(); g.on = false; asleep = false; q = null; pal.className = ''; next = t + 6; setSky(); }
     if (t > hungry) { hungry = t + 18; if (s.ate !== today() && baby.vis && rod.state === 'off') wish(baby, baitPic[2]); }
     if (!q && !asleep && t > next && !quiz.classList.contains('on') && !shop.classList.contains('on') && !album.classList.contains('on') && !yearBox.classList.contains('on') && !play.busy() && !s.foul && (rod.state === 'off' || rod.state === 'pick')) arrive(); }
   function begin() { started = true; next = T + 5; hungry = T + 9; if (s.done >= PER_DAY) { s.done = 0; save(); } if (play.over()) return play.toBed(true); say(`Merhaba! Havuzuna hoş geldin!${s.mev ? '' : ' Göl dondu!'}`); }
   setSky(); mood.murk = s.murk; mood.night = +!!mood.toNight; mood.eve = +!!mood.toEve;
   layBook(); $('#girl').innerHTML = girl(); $('#cheer').innerHTML = girl();
-  return { floats, basket: net, tapLitter, litter: () => trash, asker: () => q && !q.puzzle && !q.ready ? q.who : null, month: () => SEASON[s.mev][0], foul: () => !!s.foul, appetite: () => 1 - .7 * s.murk, open: i => i < s.knows, baits, fresh: () => fresh, newBait, flock, callDucks, dirt, relang: () => { if (q) q.word = q.opt = null; }, begin, tick, play, greet, caught, freed, wants, picky: () => !!q && !q.puzzle && !q.any && !q.ready, bring, junk, junkShow, feed, mood, lamps, state: () => ({ q, s, asleep, T }), test: (type, lv) => { if (lv !== undefined) s.lv[type] = lv; q = make(type); come(); }, setSky, sky: i => { sky = i; skyT = 0; setSky(); }, skyNow: () => [mood.name, skyT], skyLeft: v => { skyT = LAST - v; }, toys: () => els, finish };
+  return { awake, floats, basket: net, tapLitter, litter: () => trash, asker: () => q && !q.puzzle && !q.ready ? q.who : null, month: () => SEASON[s.mev][0], foul: () => !!s.foul, appetite: () => 1 - .7 * s.murk, open: i => i < s.knows, baits, fresh: () => fresh, newBait, flock, callDucks, dirt, relang: () => { if (q) q.word = q.opt = null; }, begin, tick, play, greet, caught, freed, wants, picky: () => !!q && !q.puzzle && !q.any && !q.ready, bring, junk, junkShow, feed, mood, lamps, state: () => ({ q, s, asleep, T }), test: (type, lv) => { if (lv !== undefined) s.lv[type] = lv; q = make(type); come(); }, setSky, sky: i => { sky = i; skyT = 0; setSky(); }, skyNow: () => [mood.name, skyT], skyLeft: v => { skyT = LAST - v; }, toys: () => els, finish };
 }
