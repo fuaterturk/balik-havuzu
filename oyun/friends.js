@@ -25,7 +25,7 @@ export function friends(api) {
   const later = (sec, f) => lines.push([T + sec, f]);
 
   // The season is chosen with the button next to the flag; until then it follows the real month.
-  const SEASON = [[0, 'Kış geldi! Göl dondu!'], [3, 'İlkbahar geldi!'], [6, 'Yaz geldi!'], [9, 'Sonbahar geldi!']]; s.mev ??= [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 0][new Date().getMonth()];
+  const SEASON = [[0, 'Kış geldi! Göl dondu!'], [3, 'İlkbahar geldi!'], [6, 'Yaz geldi!'], [9, 'Sonbahar geldi!']]; s.mev = 2;   // every start is summer; the season button changes it
   function newDay() { if (s.v !== 3) { s.v = 3; s.day = ''; } if (s.day === today()) return; s.day = today(); s.done = 0; s.litter = clamp(s.litter, 3, 5); s.murk = Math.min(s.murk, .1); s.foul = false; save(); }
   newDay();
 
