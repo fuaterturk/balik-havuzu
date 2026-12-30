@@ -113,9 +113,10 @@ class Fish {
     this.u = skin(s, i, this.L, this.q); const o = { transparent: true, side: T.DoubleSide }; this.off = new T.Vector2();
     this.mesh = new T.Mesh(fishGeo, mat(G.fishV, G.fishF, { ...this.u, uShift: V(zero), uShadow: V(0), uGhost: ghost }, o)); this.shade = new T.Mesh(fishGeo, mat(G.fishV, G.fishF, { ...this.u, uShift: V(this.off), uShadow: V(1), uGhost: ghost }, o)); }
   step(dt, t) {
-    if (this.gone || this.air) { this.mesh.visible = this.shade.visible = this.vis = false; return; }
+    if (this.gone || this.air || alone && !this.led) { this.mesh.visible = this.shade.visible = this.vis = false; return; }
     let hunt = false, d = 9;
-    if (rod.fish === this) { // on the line: the head goes where the line goes, the body fights
+    if (this.led) this.z += (.15 - this.z) * dt;   // the maze steers it
+    else if (rod.fish === this) { // on the line: the head goes where the line goes, the body fights
       const e = 1 - Math.exp(-dt * 9), a = Math.atan2(rod.ty - rod.hy, rod.tx - rod.hx) + Math.sin(t * 7) * (rod.pull ? .55 : .9); this.x += (rod.hx - this.x) * e; this.y += (rod.hy - this.y) * e;
       let dh = a - this.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); this.h += dh * Math.min(1, dt * 6); this.v = 2.6; this.z += (.04 - this.z) * e;
       if (Math.random() < dt * 5) splash(this.x + live(-.3, .3), this.y + live(-.3, .3), live(.8, 2)); }
@@ -174,7 +175,9 @@ const baby = new Fish(0, 9); Object.assign(baby, { baby: true, at: [-3.2, 8, 1.9
 const mine = new Fish(3, 7); Object.assign(mine, { own: true, baby: true, gone: true, at: [-1, 3.5, 3.2], home: .25, z: .25 });
 function dress(k) { const u = mine.u; mine.L = u.uL.value = k.L; [u.uA, u.uB, u.uC].forEach((x, i) => x.value.set(...k.col[i])); u.uCov.value.set(...k.cov); u.uKind.value = k.kind; u.uG.value.set(...k.shape, 0); }
 const seenLooks = new Map(), own = { portrait: k => { const id = JSON.stringify(k); if (!seenLooks.has(id)) seenLooks.set(id, portrait(k, 1.7)); return seenLooks.get(id); }, remove() { mine.gone = true; mine.vis = false; }, release(k) { dress(k); const [x, y] = wetSpot(cam.x, cam.y); mine.gone = false; mine.place(x, y, live(0, 6.28)); splash(x, y, 3); splash(x + .4, y, 2); plop(300, .3); } };
-let t0 = 0; const fish = [baby, mine, ...species.flatMap((s, sp) => Array.from({ length: s.n }, (_, i) => new Fish(sp, i)))].sort((a, b) => b.home - a.home);
+// The fish that is led through the maze; the others stay out of sight meanwhile.
+const led = new Fish(0, 8); Object.assign(led, { led: true, baby: true, gone: true, z: .15 }); led.L = led.u.uL.value = 1.15; let alone = false;
+let t0 = 0; const fish = [baby, mine, led, ...species.flatMap((s, sp) => Array.from({ length: s.n }, (_, i) => new Fish(sp, i)))].sort((a, b) => b.home - a.home);
 const scare = (x, y, r) => { for (const f of fish) if (Math.hypot(f.x - x, f.y - y) < r) { f.scare = T0 + live(.5, .9); f.wh = Math.atan2(f.y - y, f.x - x); f.wt = T0 + 1.2; } };
 
 /* ================= droplets ================= */
@@ -410,7 +413,8 @@ function frame(now) { if (now - touched > 18e4) return doze(true); beatId = requ
 }
 if (saved.own) { dress(lookOf(saved.own)); mine.gone = false; mine.place(-1, 3.5, 1); }
 // The canvas that lies on the water in the painting and sinking games.
-let paintTex = null; const suda = { leaves, set(cv) { paintTex?.dispose(); paintTex = new T.CanvasTexture(cv); paintTex.colorSpace = T.NoColorSpace; paintTex.generateMipmaps = false; paintTex.minFilter = T.LinearFilter; uni(water).uPaint.value = paintTex; }, fresh() { if (paintTex) paintTex.needsUpdate = true; }, box: (x, y, w, h) => uni(water).uPBox.value.set(x, y, w, h), look: (melt, deep) => uni(water).uPLook.value.set(melt, deep), off() { uni(water).uPBox.value.set(0, 0, 0, 0); paintTex?.dispose(); paintTex = null; uni(water).uPaint.value = null; },
+let paintTex = null; const suda = { leaves, set(cv) { paintTex?.dispose(); paintTex = new T.CanvasTexture(cv); paintTex.colorSpace = T.NoColorSpace; paintTex.generateMipmaps = false; paintTex.minFilter = T.LinearFilter; uni(water).uPaint.value = paintTex; }, fresh() { if (paintTex) paintTex.needsUpdate = true; }, box: (x, y, w, h) => uni(water).uPBox.value.set(x, y, w, h), look: (melt, deep) => uni(water).uPLook.value.set(melt, deep), off() { alone = false; led.gone = true; uni(water).uPBox.value.set(0, 0, 0, 0); paintTex?.dispose(); paintTex = null; uni(water).uPaint.value = null; },
+  lead(x, y, h) { alone = true; led.gone = false; led.v = .2; led.place(x, y, h); return led; },
   smash: (x, y, r, l) => smash(x, y, r, l), keep: (x, y, r) => field.keep(x, y, r, T0), scare: (x, y, r) => scare(x, y, r),
   feed(x, y, sec, eat) { const f = fish.filter(f => !f.gone && !f.leaving && !f.air && !f.toy?.eat && f !== rod.fish).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]; if (f) { f.scare = 0; f.toy = { o: { x, y }, end: T0 + sec, eat }; } } };
 const ext = friends({ suda, makeBasket: o => basket({ fish, scare, slope, smash, finger: () => finger, ...o }), own, sleepNow, wakeNow, saved, save, species, face, fish, baby, say, tone, plop, chime, confetti, cam, view, toPx, toWorld, wetSpot, pond, splash, ripple, rod, lure, starSvg, putAway, ladybug, wish, baitPic, bound, frozen, onIce, knocking: () => T0 - knocked < 5 || marks.some(h => Math.abs(h.x - cam.x) < view.x / 2), season: m => season(m), busy: () => !!finger || !!pinch, nearAgain: () => { if (zoom !== 1) lens(1); }, stars: () => stars, addStars: gain });

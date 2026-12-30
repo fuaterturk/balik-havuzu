@@ -10,7 +10,7 @@ const num = ['sıfır', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 
 const COLORS = [{ n: 'kırmızı', sp: [0], c: '#e8321c', d: '#97160a' }, { n: 'yeşil', sp: [1, 4], c: '#7f9a35', d: '#4a5e17' }, { n: 'sarı', sp: [7], c: '#ffcb2e', d: '#c98a00' }, { n: 'kahverengi', sp: [6], c: '#8a5426', d: '#54300f' }, { n: 'siyah', sp: [5], c: '#3b3f45', d: '#15171a' }];
 const colorOf = ['kırmızı', 'yeşil', 'gümüş', 'turuncu beyaz', 'yeşil', 'siyah', 'kahverengi', 'sarı'], BIG = [4, 5, 6], SMALL = [0, 1, 7];
 const WHO = { say: 'ordek', kac: 'ordek', renk: 'kurbaga', boy: 'ayi', oruntu: 'kaplumbaga', ses: 'baykus', topla: 'kunduz', ...WHOSE }, HELLO = { ordek: 'Vak vak!', kurbaga: 'Vırak vırak!', kedi: 'Miyav!', kaplumbaga: 'Merhaba!', baykus: 'Huu huu!', kunduz: 'Merhaba!', ayi: 'Homur homur!' }, NAME = { ordek: 'Ördek', kurbaga: 'Kurbağa', kedi: 'Kedi', kaplumbaga: 'Kaplumbağa', baykus: 'Baykuş', kunduz: 'Kunduz', ayi: 'Ayı' };
-const CATCH = ['say', 'renk', 'boy'], PUZZLE = ['kac', 'harfyaz', 'zipla', 'batar', 'kelime', 'yaz', 'topla', 'harfkopuk', 'besle', 'hafiza', 'oruntu', 'ses', 'kopuk', 'koro', 'yol'];
+const CATCH = ['say', 'renk', 'boy'], PUZZLE = ['kac', 'harfyaz', 'zipla', 'batar', 'kelime', 'yaz', 'topla', 'harfkopuk', 'besle', 'hafiza', 'oruntu', 'ses', 'kopuk', 'koro', 'yol', 'sekil', 'labirent'];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 
 // Names on the screen follow the chosen language.
