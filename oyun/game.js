@@ -31,7 +31,9 @@ catch { $('#bar').outerHTML = '<p style="color:#fff;margin:0 24px">Bu telefonda 
 gl.autoClear = false; gl.outputColorSpace = T.LinearSRGBColorSpace;
 const WX = 24, WY = 32, world = new T.Vector2(WX, WY), zero = new T.Vector2();
 const view = new T.Vector2(8, 14), cam = new T.Vector2(...(lake ? lake.cam : [-3.4, 7.5])), simV = new T.Vector2(9, 15), simC = new T.Vector2(), px = new T.Vector2();
-const U = { uView: V(view), uCam: V(cam), uTime: V(0), uSim: V(null), uPx: V(px), uCell: V(.04), uSimC: V(simC), uSimV: V(simV), uSeason: V(new T.Vector3()), uNoise: V((() => { let k = 7; const t = new T.DataTexture(new Uint16Array(65536).map(() => { k = (Math.imul(k, 1664525) + 1013904223) >>> 0; return T.DataUtils.toHalfFloat(k / 4294967296); }), 256, 256, T.RedFormat, T.HalfFloatType); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; return t; })()) };
+// On a phone the waves are reckoned on a coarser net and in fewer steps; uK keeps their speed and height the same.
+const uK = V(matchMedia('(pointer: coarse)').matches ? 190 / 140 : 1);
+const U = { uK, uView: V(view), uCam: V(cam), uTime: V(0), uSim: V(null), uPx: V(px), uCell: V(.04), uSimC: V(simC), uSimV: V(simV), uSeason: V(new T.Vector3()), uNoise: V((() => { let k = 7; const t = new T.DataTexture(new Uint16Array(65536).map(() => { k = (Math.imul(k, 1664525) + 1013904223) >>> 0; return T.DataUtils.toHalfFloat(k / 4294967296); }), 256, 256, T.RedFormat, T.HalfFloatType); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; return t; })()) };
 const uSky = { uTint: V(new T.Vector3(1, 1, 1)), uLamp: V(Array.from({ length: 6 }, () => new T.Vector3())), uGlow: V(0) }, uMurk = V(0), uIce = V(0), uFrost = V(null), uHole = V(Array.from({ length: 4 }, () => new T.Vector4(99, 99, 0, 0)));
 const eye = new T.Camera(), quad = new T.PlaneGeometry(2, 2);
 const mat = (vertexShader, fragmentShader, uniforms = {}, o = {}) => new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: { ...U, ...uniforms }, depthTest: false, depthWrite: false, ...o });
@@ -44,7 +46,8 @@ const drops = Array.from({ length: 48 }, () => new T.Vector4()); let nDrops = 0;
 const ripple = (x, y, r, s) => { if (nDrops < 48 && Math.abs(x - simC.x) < simV.x / 2 && Math.abs(y - simC.y) < simV.y / 2) drops[nDrops++].set(x, y, r, s * 1.7); };
 const whole = { uView: V(world), uCam: V(zero) };
 const sim = pass(G.simF, { uDrops: V(drops), uN: V(0), uSlide: V(new T.Vector2()), uView: V(simV), uCam: V(simC) }), floor = pass(G.floorF, whole), land = pass(G.landF, whole);
-const bed = pass(G.bedF, { uFloor: V(null), uShade: V(null) }), blur = pass(G.blurF, { uT: V(null), uD: V(new T.Vector2()) }), water = pass(G.waterF, { uBed: V(null), uBank: V(null), uMurk, uIce, uHole, uFrost, uPaint: V(null), uPBox: V(new T.Vector4(0, 0, 0, 0)), uPLook: V(new T.Vector2()) });
+const uFloe = V(G.FLOE.map(f => new T.Vector4(...f))), web = pass(G.webF);
+const bed = pass(G.bedF, { uFloor: V(null), uShade: V(null), uWeb: V(null) }), blur = pass(G.blurF, { uT: V(null), uD: V(new T.Vector2()) }), water = pass(G.waterF, { uBed: V(null), uBank: V(null), uMurk, uIce, uHole, uFrost, uFloe, uFloes: V(null), uPaint: V(null), uPBox: V(new T.Vector4(0, 0, 0, 0)), uPLook: V(new T.Vector2()) });
 const sky = sceneOf(new T.Mesh(quad, mat(G.quadV, G.skyF, uSky, { transparent: true, blending: T.MultiplyBlending })));
 const fly = (() => { const n = 18, g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3).map(() => Math.random()), 3)); return sceneOf(new T.Points(g, mat(G.flyV, G.flyF, { uGlow: uSky.uGlow, uDot: V(20) }, { transparent: true, blending: T.AdditiveBlending }))); })();
 
@@ -205,7 +208,7 @@ const plop = (f = 500, v = .22) => tone(f * .55, f * 1.5, .13, v), chime = () =>
 let turn = 0, sounding = []; const sets = {}, decoded = new Map();
 const load = l => sets[l] ||= Promise.all([...(l === 'en' ? ['./ses-en.js', './ses-dost-en.js', './ses-ek-en.js'] : ['./ses.js', './ses-dost.js', './ses-ek.js']), ...(lake ? [`./ses-gol${GOL}${l === 'en' ? '-en' : ''}.js`] : [])].map(f => import(f))).then(m => Object.assign({}, ...m.map(x => x.clips))).catch(() => { delete sets[l]; return {}; });
 const hush = () => { turn++; for (const s of sounding) { try { s.stop(); } catch {} } sounding = []; };
-const clip = (l, t, clips) => { const k = l + t; if (!decoded.has(k)) decoded.set(k, ac.decodeAudioData(Uint8Array.from(atob(clips[t]), c => c.charCodeAt(0)).buffer)); return decoded.get(k); };
+const clip = (l, t, clips) => { const k = l + t; const had = decoded.get(k) || ac.decodeAudioData(Uint8Array.from(atob(clips[t]), c => c.charCodeAt(0)).buffer); decoded.delete(k); decoded.set(k, had); if (decoded.size > 24) decoded.delete(decoded.keys().next().value); return had; };   // only the last ones stay unpacked: each takes about half a megabyte
 async function say(text, who, both) {
   if (mute) return; const en = saved.lang === 'en', parts = text.match(/[^.!?]+[.!?]*/g).map(t => t.trim()), list = [], skip = [];
   for (const l of both === 'two' ? en ? ['en', 'tr'] : ['tr', 'en'] : en ? both ? ['en', 'tr'] : ['en'] : ['tr']) { const c = await load(l); for (const t of parts) { const own = who && c[who + '|' + t]; list.push([l, own ? who + '|' + t : t, c]); if (who && !own) skip.push(who + '|' + t); } }
@@ -230,7 +233,7 @@ const bound = () => { const mx = Math.max(0, (WX - view.x) / 2), my = Math.max(0
 // Two fingers bring the pond nearer or show all of it; what lies between the fingers stays there. A short second touch on ice is still a knock.
 const base = new T.Vector2(8, 14), touches = new Map(); let zoom = 1, pinch = null, grid = [1, 1];
 const least = () => Math.max(base.x / (WX - 1), base.y / (WY - 1));
-function lens(z) { zoom = clamp(z, Math.min(1, least()), 1.8); view.copy(base).divideScalar(zoom); const cell = Math.min(view.x, view.y) / (touch ? 190 : 240); simV.set(grid[0] * cell, grid[1] * cell); U.uCell.value = cell; uPxU.value = innerHeight * gl.getPixelRatio() / view.y; bound(); }
+function lens(z) { zoom = clamp(z, Math.min(1, least()), 1.8); view.copy(base).divideScalar(zoom); const cell = Math.min(view.x, view.y) / (touch ? 140 : 240); simV.set(grid[0] * cell, grid[1] * cell); U.uCell.value = cell; uPxU.value = innerHeight * gl.getPixelRatio() / view.y; bound(); }
 function zoomAt(z, x, y, w = toWorld(x, y)) { lens(z); const [a, b] = toWorld(x, y); cam.x += w[0] - a; cam.y += w[1] - b; bound(); }
 const span = () => { const [a, b] = [...touches.values()]; return { d: Math.max(30, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
 const press = e => { if (!playing) return; if (e.isPrimary) touches.clear(); touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.size > 1) { if (touches.size === 2 && !['hook', 'cast', 'show'].includes(rod.state)) { const s = span(); try { canvas.setPointerCapture(e.pointerId); } catch {} finger = null; camV = [0, 0]; pinch = { d: s.d, z: zoom, at: toWorld(s.x, s.y), far: false, tap: [e.clientX, e.clientY] }; } return; } try { canvas.setPointerCapture(e.pointerId); } catch {} finger = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now(), drag: false, slop: frozen() ? 28 : 9 }; { const [x, y] = toWorld(e.clientX, e.clientY); finger.own = rod.state === 'off' && !lure.on && !ext.basket.on && !mine.gone && mine.vis && mine.p.some(q => Math.hypot(q[0] - x, q[1] - y) < .7); } camV = [0, 0]; $('#hand').classList.remove('on'); };
@@ -383,16 +386,18 @@ function rodStep(dt, t) {
 }
 
 /* ================= buffers ================= */
-let R = {}, floorT, bankT, scale = 1; const uni = o => o.m.uniforms;
-function size() { const w = innerWidth, h = innerHeight; if (!w || !h) return; const a = w / h, dpr = Math.min(devicePixelRatio || 1, touch ? 1.5 : 1.6) * scale; gl.setPixelRatio(dpr); gl.setSize(w, h, false);
+let R = {}, floorT, bankT, webT, scale = 1; const uni = o => o.m.uniforms;
+function size() { const w = innerWidth, h = innerHeight; if (!w || !h) return; const a = w / h, dpr = Math.min(devicePixelRatio || 1, touch ? 1.35 : 1.6) * scale; gl.setPixelRatio(dpr); gl.setSize(w, h, false);
   if (a > 1) { const vh = Math.min(clamp(h / 45, 7.5, 10), (WX - 1) / a); base.set(vh * a, vh); } else { const vw = Math.max(6.6, 9 * a + 1); base.set(vw, vw / a); } view.copy(base); for (const k in R) R[k].dispose();
-  const W = w * dpr, H = h * dpr, cell = Math.min(view.x, view.y) / (touch ? 190 : 240), sw = Math.round(view.x * 1.12 / cell), sh = Math.round(view.y * 1.12 / cell); grid = [sw, sh]; px.set(1 / sw, 1 / sh); lens(zoom); snap();
-  R = { a: rt(sw, sh), b: rt(sw, sh), bed: rt(W, H, { samples: touch ? 2 : 4 }), s1: rt(W / 3, H / 3), s2: rt(W / 3, H / 3) }; for (const k of ['a', 'b']) { gl.setRenderTarget(R[k]); gl.setClearColor(0, 0); gl.clear(); }
+  const W = w * dpr, H = h * dpr, cell = Math.min(view.x, view.y) / (touch ? 140 : 240), sw = Math.round(view.x * 1.12 / cell), sh = Math.round(view.y * 1.12 / cell); grid = [sw, sh]; px.set(1 / sw, 1 / sh); lens(zoom); snap();
+  R = { a: rt(sw, sh), b: rt(sw, sh), bed: rt(W, H, { samples: touch ? 2 : 4 }), s1: rt(W / 3, H / 3, { type: T.UnsignedByteType }), s2: rt(W / 3, H / 3, { type: T.UnsignedByteType }) }; for (const k of ['a', 'b']) { gl.setRenderTarget(R[k]); gl.setClearColor(0, 0); gl.clear(); }
   uni(bed).uShade.value = R.s1.texture; uni(water).uBed.value = R.bed.texture; U.uSim.value = R.a.texture; }
 const slide = new T.Vector2(); function snap() { const c = U.uCell.value, x = Math.round(cam.x / c) * c, y = Math.round(cam.y / c) * c; slide.set((x - simC.x) / simV.x, (y - simC.y) / simV.y); simC.set(x, y); }
 async function bake() { // the garden is painted once, strip by strip, so that the phone never freezes
-  const u = Math.min(touch ? 78 : 88, gl.capabilities.maxTextureSize / WY), w = Math.round(WX * u), h = Math.round(WY * u), o = { type: T.UnsignedByteType }, step = 160; floorT = rt(w, h, { ...o, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); bankT = rt(w, h, o);
+  const u = Math.min(touch ? 78 : 88, gl.capabilities.maxTextureSize / WY), w = Math.round(WX * u), h = Math.round(WY * u), o = { type: T.UnsignedByteType }, step = touch ? 80 : 160; floorT = rt(w, h, { ...o, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); bankT = rt(w, h, o);
   const n = Math.ceil(h / step); let k = 0; for (const [t, s] of [[floorT, floor.s], [bankT, rocks]]) { t.texture.generateMipmaps = false; t.scissorTest = true; for (let i = 0; i < n; i++) { t.scissor.set(0, i * step, w, step); if (i === n - 1 && t === floorT) t.texture.generateMipmaps = true; draw(s, t, t === bankT); $('#bar i').style.width = ++k / n * 50 + '%'; await new Promise(r => requestAnimationFrame(r)); } }
+  if (GOL === 3) { const p = pass(G.floeF, { uFloe }), s = touch ? 448 : 560, r = rt(s * 3, s * 2, o); draw(p.s, r, true); uni(water).uFloes.value = r.texture; await new Promise(r => requestAnimationFrame(r)); }
+  webT = rt(384, 384, o); webT.texture.wrapS = webT.texture.wrapT = T.RepeatWrapping; uni(bed).uWeb.value = webT.texture;
   uni(bed).uFloor.value = floorT.texture; uni(water).uBank.value = bankT.texture; }
 
 /* ================= loop ================= */
@@ -406,18 +411,18 @@ function doze(on) { if (dozing === on) return; dozing = on; document.body.classL
 // Bedtime: everything stops, and in the app the game closes itself.
 const sleepNow = () => { doze(true); setTimeout(() => { if (dozing) window.Telefon?.kapat?.(); }, 1500); }, wakeNow = () => doze(false);
 $('#doze').onclick = () => { doze(false); plop(520, .15); };
-function frame(now) { if (now - touched > 18e4) return doze(true); beatId = requestAnimationFrame(frame); const beat = finger || reelHeld || lure.air > 0 || now - touched < 1200 ? 1000 / 60 : 1000 / 30; if (now - prev < beat - 4) return; const raw = (now - prev) / 1000; prev = now; const dt = clamp(raw, .001, 1 / 20); T0 += dt; U.uTime.value = calm ? 40 : T0 + 40;
+function frame(now) { if (now - touched > 18e4) return doze(true); beatId = requestAnimationFrame(frame); const beat = finger || reelHeld || lure.air > 0 || now - touched < 400 ? 1000 / 60 : 1000 / 30; if (now - prev < beat - 4) return; const raw = (now - prev) / 1000; prev = now; const dt = clamp(raw, .001, 1 / 20); T0 += dt; U.uTime.value = calm ? 40 : T0 + 40;
   steer(dt); rodStep(dt, T0); if (held) letGo(T0); iceStep(dt); ext.tick(dt, T0); leapStep(dt); for (const f of fish) f.step(dt, T0); if (rod.state === 'show' && rod.fish) rod.fish.mesh.visible = rod.fish.shade.visible = false;
   if (!GOL && Math.hypot(cam.x - 10, cam.y - 1.2) < 11) for (let i = Math.round(dt * 120); i > 0; i--) ripple(live(9.3, 10.3), live(.5, 1.9), .12, live(-.03, .03));
   for (const s of spray) { s.x += s.vx * dt; s.y += s.vy * dt; s.vh -= 9 * dt; s.h += s.vh * dt; if (s.h < 0 && Math.random() < .5) ripple(s.x, s.y, .07, -.012); } spray = spray.filter(s => s.h >= 0);
   if (fallGain && !(count % 12)) fallGain.gain.value = .02 + .12 * ext.mood.rain + (GOL ? .10 * (.5 + .5 * Math.sin(T0 * .55)) * Math.exp(-Math.max(0, -pond(cam.x, cam.y)) / 5) : .22 * Math.exp(-Math.hypot(cam.x - 10, cam.y - 1.2) / 3.5));
   for (const a of flakes) a.currentTime += dt * 1000;
   if (covered()) { overlay(T0, dt); return; } fadeFish(dt);
-  acc = Math.min(acc + dt * 120, 6); let first = true;
+  acc = Math.min(acc + dt * 120 / uK.value, 6 / uK.value); let first = true;
   while (acc >= 1 || first) { const u = uni(sim); if (first) { snap(); u.uSlide.value.copy(slide); u.uN.value = nDrops; nDrops = 0; first = false; } else { u.uSlide.value.set(0, 0); u.uN.value = 0; } U.uSim.value = R.a.texture; draw(sim.s, R.b); [R.a, R.b] = [R.b, R.a]; acc--; } acc = Math.max(acc, 0);
   U.uSim.value = R.a.texture; syncDots(); for (const c of chunks) c.q.visible = Math.abs(c.cx - cam.x) < view.x / 2 + 5 && Math.abs(c.cy - cam.y) < view.y / 2 + 5;
   draw(shadeScene, R.s1, true); const b = uni(blur); b.uT.value = R.s1.texture; b.uD.value.set(.028 / view.x, 0); draw(blur.s, R.s2); b.uT.value = R.s2.texture; b.uD.value.set(0, .028 / view.y); draw(blur.s, R.s1);
-  draw(bedScene, R.bed); draw(water.s, null); draw(topScene, null); const m = ext.mood; uMurk.value = m.murk; if (m.night + m.eve + m.rain > .01) { uSky.uTint.value.set(1, 1, 1).multiply(tint.set(1 - .10 * m.rain, 1 - .07 * m.rain, 1 - .03 * m.rain)).multiply(tint.set(1, 1 - .09 * m.eve, 1 - .24 * m.eve)).multiply(tint.set(1 - .66 * m.night, 1 - .56 * m.night, 1 - .24 * m.night)); uSky.uGlow.value = m.night; ext.lamps.forEach((l, i) => uSky.uLamp.value[i].set(...l)); draw(sky, null); if (m.night > .02) draw(fly, null); } overlay(T0, dt);
+  draw(web.s, webT); draw(bedScene, R.bed); draw(water.s, null); draw(topScene, null); const m = ext.mood; uMurk.value = m.murk; if (m.night + m.eve + m.rain > .01) { uSky.uTint.value.set(1, 1, 1).multiply(tint.set(1 - .10 * m.rain, 1 - .07 * m.rain, 1 - .03 * m.rain)).multiply(tint.set(1, 1 - .09 * m.eve, 1 - .24 * m.eve)).multiply(tint.set(1 - .66 * m.night, 1 - .56 * m.night, 1 - .24 * m.night)); uSky.uGlow.value = m.night; ext.lamps.forEach((l, i) => uSky.uLamp.value[i].set(...l)); draw(sky, null); if (m.night > .02) draw(fly, null); } overlay(T0, dt);
   if (++count > 60 && raw < .25) { slow = slow * .96 + raw * 1000 / beat * .04; if (slow > 1.65 && scale > .55 && count > 170) { scale *= .82; count = 61; slow = 1; size(); } }
 }
 if (saved.own) { dress(lookOf(saved.own)); mine.gone = false; mine.place(...(lake ? [0, -2] : [-1, 3.5]), 1); }
@@ -436,5 +441,7 @@ function season(m) { const k = m < 2 || m === 11 ? 0 : m < 5 ? 2 : m < 8 ? 3 : 1
 season(ext.month()); garden(); size(); let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(size, 150); });
 const begin = () => { requestAnimationFrame(t => { prev = touched = t; frame(t); }); window.Telefon?.hazir?.(); wake(); chime(); playing = true; ext.begin(); $('#start').classList.add('go'); setTimeout(() => { $('#start').remove(); if (frozen()) setTimeout(() => { if (!field.any()) $('#hand').classList.add('on', 'tap'); }, 1500); else if (!moved) $('#hand').classList.add('on'); }, 800); setTimeout(() => { if (!lure.on && rod.state === 'off') rodBtn.classList.add('call'); }, 14000); };
 Promise.all([bake(), ...species.filter(s => s.tex).map(s => picOf(s.tex))]).then(begin);
-$('#ev').onclick = () => { save(); hush(); document.body.classList.add('bye'); setTimeout(() => location.reload(), 220); };
+// Leaving a lake: stop drawing and hand the picture memory back before the home page builds the next lake.
+let bye = false; const leave = () => { if (bye) return; bye = true; save(); hush(); document.body.classList.add('bye'); cancelAnimationFrame(beatId); setTimeout(() => { gl.forceContextLoss(); ac?.close?.(); location.reload(); }, 220); };
+$('#ev').onclick = leave; canvas.addEventListener('webglcontextlost', () => { if (!bye) leave(); });
 window.havuz = { get on() { return playing; }, gol: GOL, pond, toPx, toWorld, zoom: () => zoom, lens, view, near: floating, leapStart, leaping: () => leap, addStars: gain, season, cam, fish, mine, lure, rod, ext, baby, bite, cast, doze, field, marks, knock, smash };

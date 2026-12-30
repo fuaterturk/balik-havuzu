@@ -53,15 +53,15 @@ export const quadV = /*glsl*/`uniform vec2 uView,uCam; varying vec2 P; varying v
 void main(){ U=uv; P=(uv-.5)*uView+uCam; gl_Position=vec4(position.xy,0.,1.); }`;
 
 export const simF = common + /*glsl*/`
-varying vec2 P,U; uniform sampler2D uSim; uniform vec2 uPx,uSlide; uniform vec4 uDrops[48]; uniform int uN;
+varying vec2 P,U; uniform sampler2D uSim; uniform vec2 uPx,uSlide; uniform vec4 uDrops[48]; uniform int uN; uniform float uK;
 float at(vec2 o,float h){ vec2 u=U+o*uPx; vec4 t=texture2D(uSim,u+uSlide); return t.b>.5?h:t.r; }   // b marks land
 void main(){ if(pond(P)>.12){ gl_FragColor=vec4(0,0,1,1); return; }
   vec2 s=texture2D(uSim,U+uSlide).rg; vec2 ed=abs(U+uSlide-.5); if(max(ed.x,ed.y)>.5) s=vec2(0); float h=s.r;
   float a=(at(vec2(1,0),h)+at(vec2(-1,0),h)+at(vec2(0,1),h)+at(vec2(0,-1),h))*.2
          +(at(vec2(1,1),h)+at(vec2(-1,1),h)+at(vec2(1,-1),h)+at(vec2(-1,-1),h))*.05;
-  s.g+=(a-h)*1.5; s.g*=.9925; s.r=(h+s.g)*.9988;
+  s.g+=(a-h)*1.5; s.g*=1.-.0075*uK; s.r=(h+s.g)*(1.-.0012*uK);
   for(int i=0;i<48;i++){ if(i>=uN) break; vec4 d=uDrops[i]; vec2 q=(P-d.xy)/d.z; float r=dot(q,q);
-    if(r<9.) s.g+=d.w*(1.-r*.5)*exp(-r); }
+    if(r<9.) s.g+=d.w*uK*(1.-r*.5)*exp(-r); }
   s*=smoothstep(.5,.47,max(abs(U.x-.5),abs(U.y-.5)));
   gl_FragColor=vec4(clamp(s,-.4,.4),0,1); }`;
 
@@ -140,19 +140,22 @@ void main(){ float d=rad(Q),e=.016; float ca=cos(R.w),sa=sin(R.w); mat2 M=mat2(c
   c*=(max(dot(n,SUN),0.)*1.75+.3*n.z+.06)*mix(.35,1.,smoothstep(1.,.72,d));
   float al=max(a,sh*(1.-a)); gl_FragColor=vec4(sqrt(max(c,0.))*a,a+sh*(1.-a)); }`;
 
-// Floor + shadows + caustics, everything the water will bend.
-export const bedF = common + /*glsl*/`
-varying vec2 P,U; uniform sampler2D uFloor,uShade,uSim; uniform vec2 uPx;
+// The dancing light repeats, so one small tile of it is drawn per picture and laid over the whole floor.
+export const webF = `precision highp float; varying vec2 U; uniform float uTime;
 float web(vec2 p,float t){ vec2 i=p; float c=0.; for(int n=0;n<4;n++){ float s=t*(1.-3.5/float(n+1));
    i=p+vec2(cos(s-i.x)+sin(s+i.y),sin(s-i.y)+cos(s+i.x)); c+=1./length(vec2(p.x/(sin(i.x+s)/.006),p.y/(cos(i.y+s)/.006))); }
   c/=4.; c=1.17-pow(c,1.4); return pow(abs(c),8.); }
+void main(){ gl_FragColor=vec4(vec3(min(web(U*6.28318-250.,uTime*.42+20.),1.6)/1.6),1.); }`;
+// Floor + shadows + caustics, everything the water will bend.
+export const bedF = common + /*glsl*/`
+varying vec2 P,U; uniform sampler2D uFloor,uShade,uSim,uWeb; uniform vec2 uPx; uniform float uK;
 void main(){ float d=depthAt(P); vec2 u=su(P),w=P/WORLD+.5;
   float h=texture2D(uSim,u).r; vec2 x=vec2(uPx.x*1.5,0),y=vec2(0,uPx.y*1.5);
   float l=texture2D(uSim,u+x).r,r=texture2D(uSim,u-x).r,b=texture2D(uSim,u+y).r,t=texture2D(uSim,u-y).r;
-  vec2 g=vec2(l-r,b-t); float foc=clamp((4.*h-l-r-b-t)*42.,-.5,1.8);
+  vec2 g=vec2(l-r,b-t)/uK; float foc=clamp((4.*h-l-r-b-t)*42./(uK*uK),-.5,1.8);
   vec3 c=mix(texture2D(uFloor,w).rgb,texture2D(uFloor,w,2.).rgb,min(d*.6,1.)); c*=c;
-  vec2 q=P*1.25+g*9.+vec2(soft(P*.7),soft(P*.7+5.))*2.; q=mod(q,6.28318)-250.;
-  float ca=min(web(q,uTime*.42+20.),1.6);
+  vec2 q=P*1.25+g*9.+vec2(soft(P*.7),soft(P*.7+5.))*2.;
+  float ca=texture2D(uWeb,q/6.28318).r*1.6;
   float sun=dapple(P); float sh=texture2D(uShade,U).r;
   c*=sun*(1.-sh*.72)*(.78+ca*.62*mix(.35,1.,d)+foc);
 #if GOL==1
@@ -169,16 +172,26 @@ export const blurF = `precision highp float; varying vec2 U; uniform sampler2D u
 void main(){ float s=0.; for(int i=-4;i<=4;i++){ float f=float(i); s+=texture2D(uT,U+uD*f).r*exp(-f*f*.12); } gl_FragColor=vec4(vec3(s/4.95),1); }`;
 
 // The surface.
-export const waterF = common + /*glsl*/`
-varying vec2 P,U; uniform vec2 uCam; uniform sampler2D uBed,uSim,uBank,uShade; uniform vec2 uPx; uniform float uCell,uMurk,uIce; uniform vec3 uSeason; uniform vec4 uHole[4]; uniform sampler2D uFrost,uPaint; uniform vec4 uPBox; uniform vec2 uPLook;
-// distance to the nearest edge between splinters, and a number for that splinter
-vec2 splinter(vec2 p){ vec2 g=floor(p),f=fract(p); float a=9.,b=9.,id=0.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 c=vec2(i,j),h=hash2(g+c),q=c+h-f; float d=length(q); if(d<a){ b=a; a=d; id=h.x; } else if(d<b) b=d; } return vec2(b-a,id); }
-#if GOL==3
+// The ice floes, each drawn once into its own tile (colour already weighed with its cover; colour as a root, so that eight bits are enough).
+export const FLOE = [[-2.3, .9, 1.55, 1.3], [.75, -2.9, 1.75, 4.1], [1.5, 2.1, .62, 2.2], [-3.0, -2.2, .50, 5.7], [-1.7, -4.6, .72, 3.3], [1.55, .25, .36, .7]];
+export const floeF = common + /*glsl*/`
+varying vec2 U; uniform vec4 uFloe[6];
 // a floating slab: convex with uneven sides. x = distance to its edge, yz = direction of the nearest side
 vec3 slab(vec2 q,float r,float k){ float m=-9.; vec2 n=vec2(0); for(int i=0;i<8;i++){ float a=(float(i)+.55*hash(vec2(k,float(i))))*.7854+k; vec2 u=vec2(cos(a),sin(a)); float e=dot(q,u)-r*(.80+.32*hash(vec2(float(i)+3.,k))); if(e>m){ m=e; n=u; } } return vec3(m+.10*(softbm(q*2.6+k)-.5)+.03*soft(q*9.),n); }
-#endif
+void main(){ vec2 g=U*vec2(3.,2.),k=min(floor(g),vec2(2.,1.)); vec4 f=uFloe[int(k.x+k.y*3.+.5)]; vec2 q=(fract(g)*2.-1.)*(f.z*1.45+.75),P=q+f.xy; vec4 c=vec4(0.);
+  #define LAY(col,al) { float A=al; c=c*(1.-A)+vec4((col)*A,A); }
+  vec3 sh=slab(q+vec2(-.30,.36),f.z,f.w),un=slab(q+vec2(-.05,.08),f.z*1.13,f.w),s1=slab(q,f.z,f.w),s0=slab(q+vec2(-.09,.13),f.z,f.w);
+  LAY(vec3(0.),.40*smoothstep(.30,-.35,sh.x)) LAY(mix(vec3(.05,.30,.36),vec3(.20,.56,.60),smoothstep(-.1,-.35,un.x)),smoothstep(.12,-.30,un.x+.25*(softbm(P*1.7+f.w)-.5))*.85)
+  float wall=smoothstep(.015,-.015,s0.x); LAY(mix(vec3(.22,.50,.62),vec3(.45,.70,.78),soft(vec2(P.x*9.,P.y*2.))),wall)
+  float top=smoothstep(.012,-.012,s1.x),t=softbm(P*1.5+f.w),z=softbm(P*13.); vec3 sn=mix(vec3(.66,.76,.86),vec3(.90,.94,.97),smoothstep(.25,.65,t))*(.90+.14*z); sn*=1.+.16*dot(s1.yz,normalize(SUN.xy))*smoothstep(-.16,-.02,s1.x); sn=mix(sn,vec3(.50,.72,.82),smoothstep(-.06,.0,s1.x)*.35); LAY(sn,top)
+  LAY(vec3(.75,.88,.92),smoothstep(.05,.0,abs(s0.x-.05))*(1.-wall)*(1.-top)*.35*soft(P*5.))
+  gl_FragColor=vec4(sqrt(max(c.rgb,0.)),c.a); }`;
+export const waterF = common + /*glsl*/`
+varying vec2 P,U; uniform vec2 uCam; uniform sampler2D uBed,uSim,uBank,uShade; uniform vec2 uPx; uniform float uCell,uMurk,uIce; uniform vec3 uSeason; uniform vec4 uHole[4]; uniform sampler2D uFrost,uPaint,uFloes; uniform vec4 uFloe[6]; uniform vec4 uPBox; uniform vec2 uPLook;
+// distance to the nearest edge between splinters, and a number for that splinter
+vec2 splinter(vec2 p){ vec2 g=floor(p),f=fract(p); float a=9.,b=9.,id=0.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 c=vec2(i,j),h=hash2(g+c),q=c+h-f; float d=length(q); if(d<a){ b=a; a=d; id=h.x; } else if(d<b) b=d; } return vec2(b-a,id); }
 vec2 breeze(vec2 p){ float e=.06,t=uTime; 
-  #define W(q) (noise((q)*2.1+vec2(t*.35,t*.22))+.5*noise((q)*4.6-vec2(t*.5,-t*.3)))
+  #define W(q) (soft((q)*2.1+vec2(t*.35,t*.22))+.5*soft((q)*4.6-vec2(t*.5,-t*.3)))
   float a=W(p); return vec2(W(p+vec2(e,0))-a,W(p+vec2(0,e))-a)/e; }
 void main(){
   vec2 x=vec2(uPx.x,0),y=vec2(0,uPx.y),u=su(P);
@@ -195,7 +208,7 @@ void main(){
   vec2 s=(g+breeze(P)*.017)*(1.-ice*.97);
   float k=.13+.16*min(depthAt(P),1.); vec2 o=-s*k/uView;
   vec3 c=vec3(texture2D(uBed,U+o*.96).r,texture2D(uBed,U+o).g,texture2D(uBed,U+o*1.05).b);
-  c=mix(c,vec3(.108,.098,.036)+.05*soft(P*1.3+uTime*.05)-.025*soft(P*4.1-uTime*.04),uMurk*(.52+.16*soft(P*.55+uTime*.02)));
+  if(uMurk>.002) c=mix(c,vec3(.108,.098,.036)+.05*soft(P*1.3+uTime*.05)-.025*soft(P*4.1-uTime*.04),uMurk*(.52+.16*soft(P*.55+uTime*.02)));
   vec3 n=normalize(vec3(-s,1.)); float sun=dapple(P);
   // uPaint: paint on the surface, or a thing that lies under it. uPLook.x: how far the paint has melted away, uPLook.y: how deep the thing lies.
   if(uPBox.z>0.){ float m=uPLook.x,deep=uPLook.y; vec2 w1=vec2(soft(P*1.5+uTime*.10),soft(P*1.5+9.-uTime*.09))-.5,w2=vec2(soft(P*4.5-uTime*.12),soft(P*4.5+5.))-.5; vec2 q=(P-uPBox.xy-s*(.10+.45*deep)+(w1*2.2+w2*.9)*m+w2*(deep>0.?0.:.055))/uPBox.zw+.5;
@@ -223,18 +236,14 @@ void main(){
 #endif
 
     c=mix(c,vec3(.86,.93,.97),clamp(crack*uIce*.9+rim*uIce*.85,0.,1.)); }
-  vec4 b=texture2D(uBank,P/WORLD+.5); if(b.a>.003){ vec3 bc=b.rgb/max(b.a,.004); bc*=bc; float bg=dot(bc,vec3(.3,.5,.2)); bc=mix(bc,bg*mix(vec3(2.1,1.,.3),vec3(1.9,1.35,.35),soft(P*2.2)),uSeason.y*.6); bc=mix(bc,vec3(.60,.66,.73)*(.8+.3*soft(P*8.)),uSeason.x*smoothstep(.43,.52,softbm(P*.8+7.)+.16*soft(P*5.)+.05*soft(P*17.))*.94);
-  bc=mix(bc,vec3(.80,.42,.52),uSeason.z*step(.86,soft(P*15.))*.7); c=c*(1.-b.a)+bc*b.a*sun*1.05; }
+  vec4 b=texture2D(uBank,P/WORLD+.5); if(b.a>.003){ vec3 bc=b.rgb/max(b.a,.004); bc*=bc; if(uSeason.y>0.){ float bg=dot(bc,vec3(.3,.5,.2)); bc=mix(bc,bg*mix(vec3(2.1,1.,.3),vec3(1.9,1.35,.35),soft(P*2.2)),uSeason.y*.6); } if(uSeason.x>0.) bc=mix(bc,vec3(.60,.66,.73)*(.8+.3*soft(P*8.)),uSeason.x*smoothstep(.43,.52,softbm(P*.8+7.)+.16*soft(P*5.)+.05*soft(P*17.))*.94);
+  if(uSeason.z>0.) bc=mix(bc,vec3(.80,.42,.52),uSeason.z*step(.86,soft(P*15.))*.7); c=c*(1.-b.a)+bc*b.a*sun*1.05; }
 #if GOL==3
-  { float d0=pond(P); for(int i=0;i<6;i++){ vec4 f; if(i==0) f=vec4(-2.3,.9,1.55,1.3); else if(i==1) f=vec4(.75,-2.9,1.75,4.1); else if(i==2) f=vec4(1.5,2.1,.62,2.2); else if(i==3) f=vec4(-3.0,-2.2,.50,5.7); else if(i==4) f=vec4(-1.7,-4.6,.72,3.3); else f=vec4(1.55,.25,.36,.7);
-      vec2 q=P-f.xy-vec2(.10*sin(uTime*.3+f.w),.08*cos(uTime*.26+f.w)); if(length(q)>f.z*1.9+.8) continue; vec3 sh=slab(q+vec2(-.30,.36),f.z,f.w),un=slab(q+vec2(-.05,.08),f.z*1.13,f.w),s1=slab(q,f.z,f.w),s0=slab(q+vec2(-.09,.13),f.z,f.w);
-      c*=1.-.40*smoothstep(.30,-.35,sh.x); float dp=smoothstep(.12,-.30,un.x+.25*(softbm(P*1.7+f.w)-.5)); c=mix(c,mix(vec3(.05,.30,.36),vec3(.20,.56,.60),smoothstep(-.1,-.35,un.x)),dp*.85);
-      float wall=smoothstep(.015,-.015,s0.x); c=mix(c,mix(vec3(.22,.50,.62),vec3(.45,.70,.78),soft(vec2(P.x*9.,P.y*2.))),wall);
-      float top=smoothstep(.012,-.012,s1.x); float t=softbm(P*1.5+f.w),z=softbm(P*13.); vec3 sn=mix(vec3(.66,.76,.86),vec3(.90,.94,.97),smoothstep(.25,.65,t))*(.90+.14*z); sn*=1.+.16*dot(s1.yz,normalize(SUN.xy))*smoothstep(-.16,-.02,s1.x); sn=mix(sn,vec3(.50,.72,.82),smoothstep(-.06,.0,s1.x)*.35); c=mix(c,sn,top);
-      c=mix(c,vec3(.75,.88,.92),smoothstep(.05,.0,abs(s0.x-.05))*(1.-wall)*(1.-top)*.35*soft(P*5.+uTime*.2)); }
+  { float d0=pond(P); for(int i=0;i<6;i++){ vec4 f=uFloe[i]; vec2 q=P-f.xy-vec2(.10*sin(uTime*.3+f.w),.08*cos(uTime*.26+f.w)); float R=f.z*1.45+.75; if(max(abs(q.x),abs(q.y))>R*.99) continue;
+      vec4 a=texture2D(uFloes,(vec2(mod(float(i),3.),floor(float(i)/3.))+q/R*.5+.5)/vec2(3.,2.)); c=c*(1.-a.a)+a.rgb*a.rgb; }
     c=mix(c,vec3(.85,.93,.95),smoothstep(.09,.0,abs(d0+.16+.10*sin(uTime*.5)+.2*(soft(P*2.)-.5)))*.6); }
 #elif GOL==1
-  { float d=pond(P),w=(softbm(P*.9+uTime*.04)-.5)*1.1; float n1=softbm(P*3.2+vec2(0.,uTime*.12)),n2=softbm(P*8.5-uTime*.05); float web=smoothstep(.10,.0,abs(n1-.5))*.6+smoothstep(.07,.0,abs(n2-.5))*.4;
+  float d=pond(P); if(d>-5.2&&d<.3){ float w=(softbm(P*.9+uTime*.04)-.5)*1.1; float n1=softbm(P*3.2+vec2(0.,uTime*.12)),n2=softbm(P*8.5-uTime*.05); float web=smoothstep(.10,.0,abs(n1-.5))*.6+smoothstep(.07,.0,abs(n2-.5))*.4;
     float e=d+.32+w*.45,edge=smoothstep(.075,.0,abs(e))*.85, wash=smoothstep(1.5,.0,-e)*step(e,0.)*web*.55;
     float br=d+3.1+w*1.5,line=smoothstep(.16,.0,abs(br))*smoothstep(.40,.60,soft(vec2(P.x*.45+3.,1.)))*(.55+.6*n2),tail=smoothstep(1.5,.0,br)*step(0.,br)*web*.42*smoothstep(.36,.6,soft(vec2(P.x*.45+3.,1.)));
     c*=1.-.10*smoothstep(.5,.0,abs(br+.45)); c=mix(c,vec3(.90,.95,.96),clamp(edge+wash+line+tail,0.,.95)*step(d,.3)); }
