@@ -119,7 +119,7 @@ export function friends(api) {
     const thanks = last ? `Teşekkürler! Uykumuz geldi. Yarın yine gel, görüşürüz!` : `Teşekkürler! ${one(['Harikasın!', 'Çok mutlu oldum!', 'Sen çok iyi bir balıkçısın!'])}`; later(.45, () => say(thanks, w.who));
     [...stage.querySelectorAll('.won svg')].forEach((e, i) => later(.6 + i * .4, () => { e.classList.add('on'); tone(660 * 1.19 ** i, 990 * 1.19 ** i, .3, .15, 'triangle'); addStars(1); }));
     later(last ? 5.5 : 3.6, () => { hide(); g.on = false; setSky(true); if (last) sleep(); else if (w.back) later(1.2, () => { if (q) return; q = w.back; come(); talk(ask()); }); else next = T + 12; giftBtn.classList.toggle('call', stars() >= decor[0].cost); }); }
-  function sleep() { asleep = true; sky = 3; skyT = 0; setSky(true); palFace.innerHTML = pals.uyku; bubble.style.display = 'none'; pal.className = 'on'; }
+  function sleep() { asleep = true; sky = 2; skyT = 0; setSky(true); palFace.innerHTML = pals.uyku; bubble.style.display = 'none'; pal.className = 'on'; }
 
   let hold = 0; pal.addEventListener('pointerdown', () => { hold = T; }); pal.onclick = guest.onclick = balloon.onclick = () => { awake();
     if (rod.state === 'show' || rod.state === 'hook' || rod.state === 'cast') return; pal.classList.remove('new');
@@ -127,8 +127,8 @@ export function friends(api) {
     if (!q || !g.on || q.ready) return; if (q.clean) { talk(ask()); toLitter(); } else if (q.puzzle) puzzle(); else { look(); talk(ask()); bring(); } };
 
   /* ---------- sky ---------- */
-// Day, rain, evening and night follow each other, two minutes each. In the morning the friends are awake again.
-  const SKY = ['gun', 'yagmur', 'aksam', 'gece'], LAST = 120; let sky = 0, skyT = 0;
+// Day, rain and evening follow each other, two minutes each. There is no night: it was too dark for the child. In the morning the friends are awake again.
+  const SKY = ['gun', 'yagmur', 'aksam'], LAST = 120; let sky = 0, skyT = 0;
   function skyStep(dt) { if ((skyT += dt) < LAST) return; skyT = 0; sky = (sky + 1) % SKY.length; setSky(quiet()); if (!sky && asleep) { asleep = false; s.done = 0; save(); pal.className = ''; next = T + 5; } }
   function setSky(tell) { const was = mood.name; mood.name = SKY[sky]; mood.toNight = mood.name === 'gece'; mood.toEve = mood.name === 'aksam'; mood.toRain = mood.name === 'yagmur'; for (const e of [layer, guest]) e.classList.toggle('night', mood.toNight);
     const cat = fish.find(f => f.sp === 5); if (mood.toNight) { if (here(cat)) { cat.home0 ||= cat.at; cat.at = [-3, 5.5, 3.5]; } } else if (cat.home0) { cat.at = cat.home0; cat.home0 = null; }
